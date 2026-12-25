@@ -1,0 +1,138 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { AdminDashboard } from "@/components/admin-dashboard";
+
+const { getSupabaseBrowserClientMock } = vi.hoisted(() => ({
+  getSupabaseBrowserClientMock: vi.fn(),
+}));
+
+vi.mock("@/lib/supabase-client", () => ({
+  getSupabaseBrowserClient: getSupabaseBrowserClientMock,
+}));
+
+afterEach(() => {
+  cleanup();
+  vi.resetAllMocks();
+  getSupabaseBrowserClientMock.mockReturnValue(null);
+});
+
+describe("Admin dashboard record actions", () => {
+  it("keeps inventory edits as drafts until Save is clicked", async () => {
+    const inventory = [
+      {
+        id: "chairs",
+        name: "Beach Chairs",
+        unit_label: "chair",
+        on_hand_quantity: 12,
+        unavailable_quantity: 1,
+        low_stock_threshold: 3,
+        daily_rate_usd: 15,
+        bookable: true,
+      },
+    ];
+    const updateEq = vi.fn().mockResolvedValue({ error: null });
+    const update = vi.fn(() => ({ eq: updateEq }));
+    const client = {
+      auth: {
+        onAuthStateChange: () => ({
+          data: { subscription: { unsubscribe: vi.fn() } },
+        }),
+        getSession: vi.fn().mockResolvedValue({
+          data: { session: { user: { id: "admin-id" } } },
+          error: null,
+        }),
+      },
+      rpc: vi.fn().mockResolvedValue({ data: true, error: null }),
+      from: vi.fn((table: string) => ({
+        select: vi.fn(() => ({
+          order: vi.fn().mockResolvedValue({
+            data: table === "gear_inventory" ? inventory : [],
+            error: null,
+          }),
+        })),
+        update,
+      })),
+    };
+    getSupabaseBrowserClientMock.mockReturnValue(client);
+
+    render(<AdminDashboard />);
+    const navigation = await screen.findByRole("complementary", { name: "Admin navigation" });
+    expect(screen.getByRole("heading", { name: "Welcome Back, Admin!" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Recent Bookings" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Quick Actions" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Manage Gear" })).toBeInTheDocument();
+    fireEvent.click(await within(navigation).findByRole("button", { name: "Gear Inventory" }));
+
+    const thresholdInput = await screen.findByLabelText("Beach Chairs low stock threshold");
+    const row = thresholdInput.closest("tr");
+    if (!row) throw new Error("Inventory row was not rendered.");
+    fireEvent.change(thresholdInput, { target: { value: "5" } });
+
+    expect(update).not.toHaveBeenCalled();
+    expect(within(row).getByText("Unsaved")).toBeInTheDocument();
+
+    fireEvent.click(within(row).getByRole("button", { name: /Save/ }));
+
+    await waitFor(() => {
+      expect(update).toHaveBeenCalledWith({ low_stock_threshold: 5 });
+      expect(updateEq).toHaveBeenCalledWith("id", "chairs");
+    });
+    await waitFor(() => {
+      expect(within(row).queryByText("Unsaved")).not.toBeInTheDocument();
+    });
+  });
+
+  it("filters inventory and paginates six rows at a time", async () => {
+    const inventory = Array.from({ length: 7 }, (_, index) => ({
+      id: `gear-${index + 1}`,
+      name: `Product ${index + 1}`,
+      description: `Description ${index + 1}`,
+      image_path: null,
+      unit_label: "item",
+      on_hand_quantity: 8,
+      unavailable_quantity: 0,
+      low_stock_threshold: 2,
+      daily_rate_usd: 10,
+      bookable: true,
+    }));
+    const client = {
+      auth: {
+        onAuthStateChange: () => ({
+          data: { subscription: { unsubscribe: vi.fn() } },
+        }),
+        getSession: vi.fn().mockResolvedValue({
+          data: { session: { user: { id: "admin-id" } } },
+          error: null,
+        }),
+      },
+      rpc: vi.fn().mockResolvedValue({ data: true, error: null }),
+      from: vi.fn((table: string) => ({
+        select: vi.fn(() => ({
+          order: vi.fn().mockResolvedValue({
+            data: table === "gear_inventory" ? inventory : [],
+            error: null,
+          }),
+        })),
+      })),
+    };
+    getSupabaseBrowserClientMock.mockReturnValue(client);
+
+    render(<AdminDashboard />);
+    const navigation = await screen.findByRole("complementary", { name: "Admin navigation" });
+    fireEvent.click(within(navigation).getByRole("button", { name: "Gear Inventory" }));
+
+    expect(await screen.findByLabelText("Product 1 low stock threshold")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Product 7 low stock threshold")).not.toBeInTheDocument();
+    expect(screen.getByText("1–6 of 7")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(await screen.findByLabelText("Product 7 low stock threshold")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByRole("searchbox", { name: "Filter gear" }), {
+      target: { value: "Product 7" },
+    });
+    expect(screen.getByText("1–1 of 1")).toBeInTheDocument();
+    expect(screen.getByLabelText("Product 7 low stock threshold")).toBeInTheDocument();
+  });
+});

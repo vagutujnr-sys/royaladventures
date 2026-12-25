@@ -1,0 +1,44 @@
+# Royal Adventures Cayman
+
+Website for beach and watersports equipment rentals in Grand Cayman.
+
+## Development
+
+Requires Node.js 22.12 or newer.
+
+```sh
+npm install
+npm run dev
+```
+
+Create a production build with `npm run build`, preview it with `npm run preview`, or run the built Node server with `npm start`.
+
+## Supabase backend
+
+The Supabase schema and booking/inventory rules are in `supabase/migrations/202612240001_booking_operations.sql`. Run the migrations in order, including `202612250003_gear_catalog_and_images.sql` and `202612250004_paypal_checkout.sql`, in the Supabase SQL Editor. Copy `.env.example` to `.env.local` and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` from the project API settings. These are public client settings; never put the Supabase service-role key or PayPal secrets in `VITE_` variables.
+
+`supabase/seed.sql` contains local-only inventory and sample booking fixtures and is loaded by `supabase db reset`. It uses fictional `.test` customers and leaves all payments pending. Do not run it against production data.
+
+The rental form creates unconfirmed requests through the database RPC when Supabase is configured. `/admin` authenticates with Supabase Auth, verifies the account with `is_admin()`, and loads inventory and bookings from the database. Inventory edits, booking requests, approval, cancellation, pickup/drop-off scheduling, and offline payment recording are persisted through authorized database operations. There is no fixture fallback: the dashboard reports configuration or migration errors instead of showing sample records. Admin approval checks overlapping bookings and stock inside Postgres.
+
+Apply `supabase/migrations/202612250001_initial_admin_setup.sql` after the booking migration. `supabase/migrations/202612250002_admin_delete_pending_booking.sql` adds the admin-only delete action for unpaid booking requests awaiting review. Copy `.env.admin.example` to the ignored `.env.admin.local` file, set the server-only service key, project URL, intended `INITIAL_ADMIN_EMAIL`, and a random one-time `ADMIN_SETUP_TOKEN` (generate one with `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"`), then open `/admin/setup`. The page sends an invitation for the configured initial admin; the recipient sets their password through the account provider. The service-role key, setup token, and admin email must never use `VITE_` names or be committed. Remove or rotate the setup token after the initial invitation.
+
+Alternatively, create the Auth user in the Supabase Dashboard and run `supabase/admin-access.sql` to grant database admin permissions.
+
+After the migrations are applied and an admin is configured, sign in at `/admin`. PayPal checkout creates and captures orders on the server and marks a booking paid only after the provider's completed capture is checked against the server-calculated USD total. Configure `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`, `PAYPAL_ENVIRONMENT` (`sandbox` or `live`), and `PUBLIC_SITE_URL` in `.env.admin.local` for local work, or as server environment variables in production. Keep the client secret server-only. Use sandbox credentials and `http://localhost:8080` for local validation; live transactions require PayPal live credentials and a production site URL. A real PayPal transaction cannot be tested until those credentials are configured.
+
+The public gear list reads `gear_catalog`; inventory descriptions and images are edited through `/admin`. Image uploads use the public `gear-images` bucket, with write access restricted to admins. Inventory, bookings, schedule, and payments lists include search/status filters and six-record pagination.
+
+If the initial invitation was accepted but the password is rejected, use **Forgot password?** on `/admin` to request a Supabase Auth reset link. The reset page redirects to the current site's `/admin` URL, so add your local admin URL (for example `http://127.0.0.1:8080/admin`) and production admin URL to Supabase Auth's allowed redirect URLs.
+
+Daily USD rates are seeded for local development: chairs $15, umbrellas $20, bikes $40, kayaks $80, paddleboards $70, and sea scooters $120. Jet skis and fishing charters are marked not bookable / coming soon. Snorkel sets and coolers remain quote-only until rates are provided.
+
+## Booking email API
+
+The public checkout requires Supabase and does not fall back to the legacy email-only endpoint. `emailer/api.php` remains available for direct legacy integrations, but it does not store or confirm reservations. If that endpoint is still deployed, configure:
+
+- `ROYAL_ADVENTURES_EMAIL_TO` with the business inbox that should receive booking requests.
+- `ROYAL_ADVENTURES_EMAIL_FROM` with a sender address authorized by the mail host (defaults to `no-reply@royaladventurescayman.com`).
+- `ROYAL_ADVENTURES_ALLOWED_ORIGINS` with comma-separated website origins when they differ from the production defaults. Include `http://localhost:8080` for local browser testing.
+
+The host must support PHP 7.4 or newer and have `mail()` configured. The legacy API accepts the same booking-request JSON and emails requests only; it does not store or confirm reservations or process payments. Requests are limited to five per IP per ten minutes.
