@@ -15,6 +15,13 @@ import { useRouterState } from "@tanstack/react-router";
 import { AccountLoginDialog } from "@/components/account-login-dialog";
 import logo from "@/assets/logo.png";
 
+declare global {
+  interface Window {
+    Tawk_API?: Record<string, unknown>;
+    Tawk_LoadStart?: Date;
+  }
+}
+
 const navigation = [
   ["Home", "/"],
   ["About Us", "/about"],
@@ -41,6 +48,21 @@ export function SiteLayout({ children }: { children: ReactNode }) {
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [loginOpen, setLoginOpen] = useState(false);
+
+  useEffect(() => {
+    if (pathname.startsWith("/admin") || document.getElementById("tawk-to-script")) return;
+
+    window.Tawk_API = window.Tawk_API || {};
+    window.Tawk_LoadStart = new Date();
+
+    const script = document.createElement("script");
+    script.id = "tawk-to-script";
+    script.async = true;
+    script.src = "https://embed.tawk.to/686109cf3819e5190c8b7e22/1iutgsljg";
+    script.charset = "UTF-8";
+    script.crossOrigin = "*";
+    document.head.appendChild(script);
+  }, [pathname]);
 
   function openLogin() {
     setMenuOpen(false);

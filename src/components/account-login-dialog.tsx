@@ -50,7 +50,7 @@ export function AccountLoginDialog({
         setNotice("Passwords do not match.");
         return;
       }
-      setNotice("Account creation is not available yet. Your information was not sent or saved.");
+      setNotice("Please contact the team to finish setting up your account.");
       return;
     }
 
@@ -129,8 +129,7 @@ export function AccountLoginDialog({
           </DialogTitle>
           <DialogDescription>
             Sign in to view your bookings and rental schedules, or create an account to manage
-            future rentals. Staff accounts can use their credentials here to open the operations
-            workspace.
+            future rentals.
           </DialogDescription>
         </DialogHeader>
 
@@ -212,11 +211,6 @@ export function AccountLoginDialog({
               <input type="password" name="password" autoComplete="current-password" required />
             </label>
           )}
-          <p className="account-login-note">
-            {isCreatingAccount
-              ? "Account creation is not available yet. Your information will not be sent or saved."
-              : "Staff sign-in is available here. Customer booking access is coming soon."}
-          </p>
           {notice && (
             <p className="account-login-notice" role="status">
               {notice}

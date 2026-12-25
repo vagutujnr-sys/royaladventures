@@ -26,6 +26,8 @@ describe("Account login dialog", () => {
         /sign in to view your bookings and rental schedules, or create an account to manage future rentals/i,
       ),
     ).toBeInTheDocument();
+    expect(screen.queryByText(/Staff accounts can use their credentials here/)).toBeNull();
+    expect(screen.queryByText(/Staff sign-in is available here/)).toBeNull();
     expect(screen.getByLabelText("Email address")).toBeInTheDocument();
     expect(screen.getByLabelText("Password")).toBeInTheDocument();
 
@@ -56,6 +58,11 @@ describe("Account login dialog", () => {
     );
 
     expect(screen.getByRole("dialog", { name: "Create your account" })).toBeInTheDocument();
+    expect(
+      screen.queryByText(
+        "Account creation is not available yet. Your information will not be sent or saved.",
+      ),
+    ).toBeNull();
     fireEvent.change(screen.getByLabelText("Full name"), {
       target: { value: "Taylor Guest" },
     });
@@ -87,7 +94,7 @@ describe("Account login dialog", () => {
     );
 
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Account creation is not available yet. Your information was not sent or saved.",
+      "Please contact the team to finish setting up your account.",
     );
   });
 

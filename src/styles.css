@@ -392,7 +392,6 @@ h2 {
   border: 0;
   cursor: pointer;
 }
-.account-login-note,
 .account-login-notice {
   color: var(--muted-foreground);
   font-size: 13px;
