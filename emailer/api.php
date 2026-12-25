@@ -191,7 +191,7 @@ if ($method !== 'POST') {
 }
 
 $contentType = strtolower(trim(explode(';', $_SERVER['CONTENT_TYPE'] ?? '')[0]));
-if ($contentType !== 'application/json') {
+if (!in_array($contentType, ['application/json', 'text/plain'], true)) {
     respond(415, ['ok' => false, 'error' => 'Send the request as JSON.']);
 }
 

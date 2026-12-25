@@ -13,6 +13,10 @@ npm run dev
 
 Create a production build with `npm run build`, preview it with `npm run preview`, or run the built Node server with `npm start`.
 
+## Vercel deployment
+
+The production build uses Nitro's Vercel preset when Vercel builds the project, producing `.vercel/output` with server functions and static assets. Set the Vercel Build Command to `npm run build` and remove any custom Output Directory override such as `dist`; do not deploy this app as a static-only Vite site. Local builds continue to use Nitro's Node server output.
+
 ## Supabase backend
 
 The Supabase schema and booking/inventory rules are in `supabase/migrations/202612240001_booking_operations.sql`. Run the migrations in order, including `202612250003_gear_catalog_and_images.sql` and `202612250004_paypal_checkout.sql`, in the Supabase SQL Editor. Copy `.env.example` to `.env.local` and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` from the project API settings. These are public client settings; never put the Supabase service-role key or PayPal secrets in `VITE_` variables.
@@ -35,10 +39,12 @@ Daily USD rates are seeded for local development: chairs $15, umbrellas $20, bik
 
 ## Booking email API
 
-The public checkout requires Supabase and does not fall back to the legacy email-only endpoint. `emailer/api.php` remains available for direct legacy integrations, but it does not store or confirm reservations. If that endpoint is still deployed, configure:
+After a booking request is stored, checkout sends a best-effort notification to the email endpoint. A notification failure does not undo the saved request or stop PayPal checkout; the customer is told to contact the team if the email could not be delivered. Set `VITE_BOOKING_EMAIL_API_URL` in the deployment environment to override the default endpoint. The browser sends JSON as `text/plain` to avoid a cross-origin `OPTIONS` preflight; `emailer/api.php` accepts both `application/json` and `text/plain`.
+
+The email endpoint does not store or confirm reservations or process payments. Configure on the PHP host:
 
 - `ROYAL_ADVENTURES_EMAIL_TO` with the business inbox that should receive booking requests.
 - `ROYAL_ADVENTURES_EMAIL_FROM` with a sender address authorized by the mail host (defaults to `no-reply@royaladventurescayman.com`).
 - `ROYAL_ADVENTURES_ALLOWED_ORIGINS` with comma-separated website origins when they differ from the production defaults. Include `http://localhost:8080` for local browser testing.
 
-The host must support PHP 7.4 or newer and have `mail()` configured. The legacy API accepts the same booking-request JSON and emails requests only; it does not store or confirm reservations or process payments. Requests are limited to five per IP per ten minutes.
+The host must support PHP 7.4 or newer and have `mail()` configured. Deploy the current `emailer/api.php` after updates. The API accepts the same booking-request JSON and emails requests only; it does not store or confirm reservations or process payments. Requests are limited to five per IP per ten minutes. The hosted route must allow requests through its web application firewall; a ModSecurity 406 response prevents the email notification from reaching PHP.

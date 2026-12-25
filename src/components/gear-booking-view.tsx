@@ -4,6 +4,7 @@ import { AccountLoginDialog, type AccountAccessMode } from "@/components/account
 import { usePublicGear } from "@/hooks/use-public-gear";
 import { getSupabaseBrowserClient } from "@/lib/supabase-client";
 import { capturePaypalOrder, createPaypalOrder } from "@/lib/paypal-checkout";
+import { sendBookingEmail } from "@/lib/booking-email";
 
 type GearSelection = {
   quantity: number;
@@ -27,6 +28,9 @@ type StepIndex = 0 | 1 | 2;
 
 const steps = ["Choose gear", "Your details", "Payment"];
 const checkoutTokenKey = (reference: string) => `paypal-checkout:${reference}`;
+const bookingEmailWarningKey = (reference: string) => `booking-email-warning:${reference}`;
+const bookingEmailWarning =
+  "The booking is saved, but the team email notification could not be sent. Please contact the team if you do not hear back.";
 
 function getLocalDateValue(date: Date) {
   const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
@@ -93,7 +97,12 @@ export function GearBookingView() {
     setPaypalReturned(true);
 
     if (status === "cancelled") {
-      setNotice(`Payment was not completed for booking ${reference}. You can retry checkout.`);
+      const emailWarning = window.sessionStorage.getItem(bookingEmailWarningKey(reference));
+      setNotice(
+        `Payment was not completed for booking ${reference}. You can retry checkout.${
+          emailWarning ? ` ${emailWarning}` : ""
+        }`,
+      );
       const checkoutToken = window.sessionStorage.getItem(checkoutTokenKey(reference));
       if (checkoutToken) {
         setPaypalRetry({ bookingReference: reference, checkoutToken });
@@ -120,9 +129,13 @@ export function GearBookingView() {
     void capturePaypalOrder({ data: { bookingReference: reference, checkoutToken, orderId } })
       .then(() => {
         window.sessionStorage.removeItem(checkoutTokenKey(reference));
+        const emailWarning = window.sessionStorage.getItem(bookingEmailWarningKey(reference));
+        window.sessionStorage.removeItem(bookingEmailWarningKey(reference));
         setPaypalRetry(null);
         setNotice(
-          `Payment received for booking ${reference}. Your request is confirmed after verified payment.`,
+          `Payment received for booking ${reference}. Your request is confirmed after verified payment.${
+            emailWarning ? ` ${emailWarning}` : ""
+          }`,
         );
         url.searchParams.delete("paypal");
         url.searchParams.delete("booking");
@@ -158,8 +171,16 @@ export function GearBookingView() {
           },
         });
         window.sessionStorage.removeItem(checkoutTokenKey(paypalRetry.bookingReference));
+        const emailWarning = window.sessionStorage.getItem(
+          bookingEmailWarningKey(paypalRetry.bookingReference),
+        );
+        window.sessionStorage.removeItem(bookingEmailWarningKey(paypalRetry.bookingReference));
         setPaypalRetry(null);
-        setNotice(`Payment received for booking ${paypalRetry.bookingReference}.`);
+        setNotice(
+          `Payment received for booking ${paypalRetry.bookingReference}.${
+            emailWarning ? ` ${emailWarning}` : ""
+          }`,
+        );
         return;
       }
       const checkout = await createPaypalOrder({ data: paypalRetry });
@@ -310,6 +331,9 @@ export function GearBookingView() {
           return;
         }
         paypalBookingReference = reference;
+        if (!(await sendBookingEmail(payload))) {
+          window.sessionStorage.setItem(bookingEmailWarningKey(reference), bookingEmailWarning);
+        }
         setPaypalRetry({ bookingReference: reference, checkoutToken });
         window.sessionStorage.setItem(checkoutTokenKey(reference), checkoutToken);
         const checkout = await createPaypalOrder({
@@ -318,10 +342,13 @@ export function GearBookingView() {
         window.location.assign(checkout.approvalUrl);
         return;
       }
+      const emailSent = await sendBookingEmail(payload);
       setNotice(
-        booking?.booking_reference
-          ? `Request ${booking.booking_reference} was submitted. It is not confirmed until staff approval or verified payment.`
-          : "Your request was submitted. It is not confirmed until staff approval or verified payment.",
+        `${
+          booking?.booking_reference
+            ? `Request ${booking.booking_reference} was submitted. It is not confirmed until staff approval or verified payment.`
+            : "Your request was submitted. It is not confirmed until staff approval or verified payment."
+        } ${emailSent ? "The team has been notified by email." : bookingEmailWarning}`,
       );
     } catch (submitError: unknown) {
       setError(

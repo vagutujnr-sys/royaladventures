@@ -9,12 +9,14 @@ const {
   usePublicGearMock,
   createPaypalOrderMock,
   capturePaypalOrderMock,
+  bookingEmailFetchMock,
 } = vi.hoisted(() => ({
   getSupabaseBrowserClientMock: vi.fn(),
   createBookingRequestMock: vi.fn(),
   usePublicGearMock: vi.fn(),
   createPaypalOrderMock: vi.fn(),
   capturePaypalOrderMock: vi.fn(),
+  bookingEmailFetchMock: vi.fn(),
 }));
 
 vi.mock("@/lib/supabase-client", () => ({
@@ -56,6 +58,11 @@ const items: GearItem[] = [
 ];
 
 beforeEach(() => {
+  bookingEmailFetchMock.mockResolvedValue({
+    ok: true,
+    json: async () => ({ ok: true }),
+  });
+  vi.stubGlobal("fetch", bookingEmailFetchMock);
   usePublicGearMock.mockReturnValue({
     items,
     isLoading: false,
@@ -199,6 +206,71 @@ describe("Gear booking flow", () => {
     expect(await screen.findByRole("status")).toHaveTextContent(
       "RA-12345678 was submitted. It is not confirmed until staff approval or verified payment.",
     );
+    expect(bookingEmailFetchMock).toHaveBeenCalledWith(
+      "https://royaladventures.codemathphp.co.za/api",
+      expect.objectContaining({
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=UTF-8" },
+      }),
+    );
+  });
+
+  it("keeps a saved booking when the email notification fails and tells the customer", async () => {
+    bookingEmailFetchMock.mockResolvedValue({
+      ok: false,
+      json: async () => ({ ok: false, error: "Email service unavailable." }),
+    });
+    createBookingRequestMock.mockResolvedValue({
+      data: [{ booking_reference: "RA-EMAIL-FAIL" }],
+      error: null,
+    });
+    getSupabaseBrowserClientMock.mockReturnValue({ rpc: createBookingRequestMock });
+
+    render(<GearBookingView />);
+    completeBookingCheckout();
+    fireEvent.click(screen.getByRole("radio", { name: /Cash at handoff/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Send booking request" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Request RA-EMAIL-FAIL was submitted. It is not confirmed until staff approval or verified payment.",
+    );
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "The booking is saved, but the team email notification could not be sent.",
+    );
+    expect(createBookingRequestMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("continues PayPal checkout when the booking email notification fails", async () => {
+    bookingEmailFetchMock.mockResolvedValue({
+      ok: false,
+      json: async () => ({ ok: false, error: "Email service unavailable." }),
+    });
+    createBookingRequestMock.mockResolvedValue({
+      data: [
+        {
+          booking_reference: "RA-PAYPAL-EMAIL-FAIL",
+          paypal_checkout_token: "checkout-token",
+        },
+      ],
+      error: null,
+    });
+    createPaypalOrderMock.mockRejectedValue(new Error("PayPal is temporarily unavailable."));
+    getSupabaseBrowserClientMock.mockReturnValue({ rpc: createBookingRequestMock });
+
+    render(<GearBookingView />);
+    completeBookingCheckout();
+    fireEvent.click(screen.getByRole("button", { name: "Send booking request" }));
+
+    expect(await screen.findAllByRole("alert")).toHaveLength(2);
+    expect(screen.getAllByRole("alert")[0]).toHaveTextContent(
+      "Booking RA-PAYPAL-EMAIL-FAIL was saved, but online checkout could not start.",
+    );
+    expect(createPaypalOrderMock).toHaveBeenCalledWith({
+      data: {
+        bookingReference: "RA-PAYPAL-EMAIL-FAIL",
+        checkoutToken: "checkout-token",
+      },
+    });
   });
 
   it("shows the backend error when a booking request is rejected", async () => {
@@ -219,8 +291,6 @@ describe("Gear booking flow", () => {
   });
 
   it("does not submit requests outside Supabase when the database client is unavailable", async () => {
-    const fetchMock = vi.fn();
-    vi.stubGlobal("fetch", fetchMock);
     getSupabaseBrowserClientMock.mockReturnValue(null);
 
     render(<GearBookingView />);
@@ -230,7 +300,7 @@ describe("Gear booking flow", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "The booking service is not configured. Booking requests cannot be submitted.",
     );
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(bookingEmailFetchMock).not.toHaveBeenCalled();
     expect(createBookingRequestMock).not.toHaveBeenCalled();
   });
 

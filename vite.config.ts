@@ -6,6 +6,8 @@ import { fileURLToPath } from "node:url";
 import { defineConfig, loadEnv } from "vite";
 
 export default defineConfig(({ command, mode }) => {
+  const nitroPreset = process.env["VERCEL"] ? "vercel" : "node-server";
+
   if (command === "serve") {
     const localEnv = loadEnv(mode, process.cwd(), "");
     const adminEnv = loadEnv("admin", process.cwd(), "");
@@ -22,7 +24,7 @@ export default defineConfig(({ command, mode }) => {
   return {
     plugins: [
       tanstackStart({ server: { entry: "server" } }),
-      ...(command === "build" ? [nitro({ preset: "node-server" })] : []),
+      ...(command === "build" ? [nitro({ preset: nitroPreset })] : []),
       react(),
       tailwindcss(),
     ],
@@ -36,7 +38,7 @@ export default defineConfig(({ command, mode }) => {
       host: "::",
       port: 8080,
       watch: {
-        ignored: ["**/.output/**"],
+        ignored: ["**/.output/**", "**/.vercel/**"],
       },
     },
   };
