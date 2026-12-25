@@ -6,7 +6,9 @@ import {
   LockKeyhole,
   Mail,
   MapPin,
+  MessageCircle,
   Menu,
+  Phone,
   UserRound,
   X,
   Youtube,
@@ -208,8 +210,19 @@ export function SiteLayout({ children }: { children: ReactNode }) {
             <a className="footer-contact-link" href="/contact">
               <MapPin size={16} /> Grand Cayman, Cayman Islands
             </a>
-            <a className="footer-contact-link" href="/contact">
-              <Mail size={16} /> Contact details coming soon
+            <a className="footer-contact-link" href="mailto:adventures@royaladventurescayman.com">
+              <Mail size={16} /> adventures@royaladventurescayman.com
+            </a>
+            <a className="footer-contact-link" href="tel:+13453236689">
+              <Phone size={16} /> +1 (345) 323-6689
+            </a>
+            <a
+              className="footer-contact-link"
+              href="https://wa.me/13453236689"
+              target="_blank"
+              rel="noreferrer"
+            >
+              <MessageCircle size={16} /> WhatsApp us
             </a>
             <div className="socials" aria-label="Social profiles coming soon">
               <span aria-label="Facebook profile coming soon" title="Facebook · coming soon">
@@ -222,7 +235,6 @@ export function SiteLayout({ children }: { children: ReactNode }) {
                 <Youtube size={17} />
               </span>
             </div>
-            <span className="contact-note">Reservation contact details coming soon.</span>
           </div>
         </div>
         <div className="container footer-bottom">

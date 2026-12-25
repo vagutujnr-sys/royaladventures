@@ -49,7 +49,7 @@ function HomePage() {
         <div className="hero-shade" />
         <div className="container hero-content">
           <div className="hero-slide-copy" key={activeSlide} aria-live={playing ? 'off' : 'polite'}>
-            <h1 id="hero-title">{currentSlide.heading}{currentSlide.accent && <><br /><span>{currentSlide.accent}</span></>}</h1>
+            <h1 id="hero-title">{currentSlide.heading}{currentSlide.accent && <><br /><span className="hero-accent">{currentSlide.accent}</span></>}</h1>
             <p>{currentSlide.description}</p>
           </div>
           <div className="hero-actions">

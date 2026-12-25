@@ -10,6 +10,7 @@ const {
   createPaypalOrderMock,
   capturePaypalOrderMock,
   bookingEmailFetchMock,
+  usePaymentMethodsMock,
 } = vi.hoisted(() => ({
   getSupabaseBrowserClientMock: vi.fn(),
   createBookingRequestMock: vi.fn(),
@@ -17,12 +18,14 @@ const {
   createPaypalOrderMock: vi.fn(),
   capturePaypalOrderMock: vi.fn(),
   bookingEmailFetchMock: vi.fn(),
+  usePaymentMethodsMock: vi.fn(),
 }));
 
 vi.mock("@/lib/supabase-client", () => ({
   getSupabaseBrowserClient: getSupabaseBrowserClientMock,
 }));
 vi.mock("@/hooks/use-public-gear", () => ({ usePublicGear: usePublicGearMock }));
+vi.mock("@/hooks/use-payment-methods", () => ({ usePaymentMethods: usePaymentMethodsMock }));
 vi.mock("@/lib/paypal-checkout", () => ({
   createPaypalOrder: createPaypalOrderMock,
   capturePaypalOrder: capturePaypalOrderMock,
@@ -57,6 +60,48 @@ const items: GearItem[] = [
   },
 ];
 
+const paymentMethods = [
+  {
+    method: "paypal",
+    displayName: "PayPal",
+    description: "Online payment through PayPal.",
+    enabled: true,
+    sortOrder: 1,
+    bankName: "",
+    accountName: "",
+    accountNumber: "",
+    branchName: "",
+    swiftCode: "",
+    bankInstructions: "",
+  },
+  {
+    method: "cash",
+    displayName: "Cash at handoff",
+    description: "Pay when gear is delivered or collected.",
+    enabled: true,
+    sortOrder: 2,
+    bankName: "",
+    accountName: "",
+    accountNumber: "",
+    branchName: "",
+    swiftCode: "",
+    bankInstructions: "",
+  },
+  {
+    method: "card_in_person",
+    displayName: "Card at handoff",
+    description: "Pay by card using the team’s terminal.",
+    enabled: true,
+    sortOrder: 3,
+    bankName: "",
+    accountName: "",
+    accountNumber: "",
+    branchName: "",
+    swiftCode: "",
+    bankInstructions: "",
+  },
+];
+
 beforeEach(() => {
   bookingEmailFetchMock.mockResolvedValue({
     ok: true,
@@ -65,6 +110,12 @@ beforeEach(() => {
   vi.stubGlobal("fetch", bookingEmailFetchMock);
   usePublicGearMock.mockReturnValue({
     items,
+    isLoading: false,
+    error: "",
+    refresh: vi.fn(),
+  });
+  usePaymentMethodsMock.mockReturnValue({
+    methods: paymentMethods,
     isLoading: false,
     error: "",
     refresh: vi.fn(),
@@ -238,6 +289,74 @@ describe("Gear booking flow", () => {
       "The booking is saved, but the team email notification could not be sent.",
     );
     expect(createBookingRequestMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows bank details and emails them after saving a pending bank-transfer request", async () => {
+    usePaymentMethodsMock.mockReturnValue({
+      methods: [
+        ...paymentMethods,
+        {
+          method: "bank_transfer",
+          displayName: "Bank transfer",
+          description: "Transfer payment to our bank account.",
+          enabled: true,
+          sortOrder: 4,
+          bankName: "Island Bank",
+          accountName: "Royal Adventures Cayman",
+          accountNumber: "123456789",
+          branchName: "George Town",
+          swiftCode: "ISLDCYKY",
+          bankInstructions: "Use your booking number as the transfer reference.",
+        },
+      ],
+      isLoading: false,
+      error: "",
+      refresh: vi.fn(),
+    });
+    createBookingRequestMock.mockResolvedValue({
+      data: [{ booking_reference: "RA-BANK1234" }],
+      error: null,
+    });
+    getSupabaseBrowserClientMock.mockReturnValue({ rpc: createBookingRequestMock });
+
+    render(<GearBookingView />);
+    completeBookingCheckout();
+    fireEvent.click(screen.getByRole("radio", { name: /Bank transfer/ }));
+    expect(screen.getByText("Island Bank")).toBeInTheDocument();
+    expect(screen.getByText("123456789")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Your request will remain pending until staff verifies your bank transfer/i),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Send booking request" }));
+
+    await waitFor(() => {
+      expect(createBookingRequestMock).toHaveBeenCalledWith(
+        "create_booking_request_with_paypal_token",
+        expect.objectContaining({
+          p_request: expect.objectContaining({ paymentMethod: "bank_transfer" }),
+        }),
+      );
+    });
+    expect(bookingEmailFetchMock).toHaveBeenCalledOnce();
+    const emailCall = bookingEmailFetchMock.mock.calls[0];
+    if (!emailCall) throw new Error("The bank transfer email request was not sent.");
+    const emailRequest = emailCall[1] as RequestInit;
+    expect(JSON.parse(String(emailRequest.body))).toEqual(
+      expect.objectContaining({
+        bookingReference: "RA-BANK1234",
+        paymentMethod: "bank_transfer",
+        paymentDetails: expect.objectContaining({
+          bankName: "Island Bank",
+          accountNumber: "123456789",
+          swiftCode: "ISLDCYKY",
+        }),
+      }),
+    );
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Bank transfer details have been emailed to you. Staff will verify payment before approving the booking.",
+    );
+    expect(createPaypalOrderMock).not.toHaveBeenCalled();
   });
 
   it("continues PayPal checkout when the booking email notification fails", async () => {

@@ -19,7 +19,7 @@ The production build uses Nitro's Vercel preset when Vercel builds the project, 
 
 ## Supabase backend
 
-The Supabase schema and booking/inventory rules are in `supabase/migrations/202612240001_booking_operations.sql`. Run the migrations in order, including `202612250003_gear_catalog_and_images.sql` and `202612250004_paypal_checkout.sql`, in the Supabase SQL Editor. Copy `.env.example` to `.env.local` and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` from the project API settings. These are public client settings; never put the Supabase service-role key or PayPal secrets in `VITE_` variables.
+The Supabase schema and booking/inventory rules are in `supabase/migrations/202612240001_booking_operations.sql`. Run the migrations in order, including `202612250003_gear_catalog_and_images.sql`, `202612250004_paypal_checkout.sql`, and `202612250005_payment_method_settings.sql`, in the Supabase SQL Editor. Copy `.env.example` to `.env.local` and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` from the project API settings. These are public client settings; never put the Supabase service-role key or PayPal secrets in `VITE_` variables.
 
 `supabase/seed.sql` contains local-only inventory and sample booking fixtures and is loaded by `supabase db reset`. It uses fictional `.test` customers and leaves all payments pending. Do not run it against production data.
 
@@ -30,6 +30,10 @@ Apply `supabase/migrations/202612250001_initial_admin_setup.sql` after the booki
 Alternatively, create the Auth user in the Supabase Dashboard and run `supabase/admin-access.sql` to grant database admin permissions.
 
 After the migrations are applied and an admin is configured, sign in at `/admin`. PayPal checkout creates and captures orders on the server and marks a booking paid only after the provider's completed capture is checked against the server-calculated USD total. Configure `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`, `PAYPAL_ENVIRONMENT` (`sandbox` or `live`), and `PUBLIC_SITE_URL` in `.env.admin.local` for local work, or as server environment variables in production. Keep the client secret server-only. Use sandbox credentials and `http://localhost:8080` for local validation; live transactions require PayPal live credentials and a production site URL. A real PayPal transaction cannot be tested until those credentials are configured.
+
+Signed-in administrators can invite additional admin accounts from the dashboard's **Admin Accounts** section. The invitation is sent through Supabase Auth; the recipient sets their own password. The server verifies the caller's access token and admin membership before granting the new account admin access, so `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` must be configured server-side.
+
+The dashboard's **Payment Methods** section controls which configured methods appear at public checkout, their customer-facing labels/instructions, and display order. Bank transfer starts disabled. Enter the bank name, account name, and account number in the dashboard before enabling it; branch, SWIFT/BIC, and extra instructions are optional. These bank details are displayed at checkout and emailed to the customer after their booking request is saved. Bank-transfer bookings stay pending until staff verifies and records the received transfer, then approves the booking. The email endpoint must be reachable and PHP mail must be configured for the customer email; a web application firewall 406 response prevents delivery.
 
 The public gear list reads `gear_catalog`; inventory descriptions and images are edited through `/admin`. Image uploads use the public `gear-images` bucket, with write access restricted to admins. Inventory, bookings, schedule, and payments lists include search/status filters and six-record pagination.
 

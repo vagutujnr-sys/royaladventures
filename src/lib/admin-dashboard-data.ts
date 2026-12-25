@@ -29,6 +29,7 @@ export type AdminBooking = {
   rentalPeriod: { startDate: string; endDate: string };
   items: AdminBookingItem[];
   payment: {
+    preference: string;
     status: string;
     method: string | null;
     amount: number | null;
@@ -163,6 +164,7 @@ export function mapAdminDashboardData(
       rentalPeriod: { startDate, endDate },
       items,
       payment: {
+        preference: requiredString(row, "payment_preference"),
         status: requiredString(row, "payment_status"),
         method: optionalString(row, "payment_method") || null,
         amount: optionalNumber(row, "payment_amount"),

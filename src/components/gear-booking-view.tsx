@@ -2,9 +2,11 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowLeft, ArrowRight, Check, Minus, Plus, Trash2 } from "lucide-react";
 import { AccountLoginDialog, type AccountAccessMode } from "@/components/account-login-dialog";
 import { usePublicGear } from "@/hooks/use-public-gear";
+import { usePaymentMethods } from "@/hooks/use-payment-methods";
 import { getSupabaseBrowserClient } from "@/lib/supabase-client";
 import { capturePaypalOrder, createPaypalOrder } from "@/lib/paypal-checkout";
 import { sendBookingEmail } from "@/lib/booking-email";
+import type { PaymentMethodKey } from "@/lib/payment-methods";
 
 type GearSelection = {
   quantity: number;
@@ -22,7 +24,6 @@ type GuestDetails = {
   notes: string;
 };
 
-type PaymentMethod = "paypal" | "cash" | "card_in_person";
 type PaypalRetry = { bookingReference: string; checkoutToken: string; orderId?: string };
 type StepIndex = 0 | 1 | 2;
 
@@ -44,6 +45,12 @@ export function GearBookingView() {
     error: gearError,
     refresh: refreshGear,
   } = usePublicGear();
+  const {
+    methods: paymentMethods,
+    isLoading: isLoadingPaymentMethods,
+    error: paymentMethodsError,
+    refresh: refreshPaymentMethods,
+  } = usePaymentMethods();
   const [selections, setSelections] = useState<Record<string, GearSelection>>({});
   const [guest, setGuest] = useState<GuestDetails>({
     name: "",
@@ -54,7 +61,7 @@ export function GearBookingView() {
     location: "",
     notes: "",
   });
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("paypal");
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethodKey>("paypal");
   const [step, setStep] = useState<StepIndex>(0);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -70,6 +77,7 @@ export function GearBookingView() {
     const selection = selections[item.title];
     return selection ? [{ item, ...selection }] : [];
   });
+  const selectedPaymentMethod = paymentMethods.find((method) => method.method === paymentMethod);
   const needsLocation = guest.dropoffMethod === "delivery" || guest.pickupMethod === "staff_pickup";
   const hasUnpricedSelection = selectedItems.some(
     (selection) => selection.item.dailyRateUsd == null,
@@ -86,6 +94,13 @@ export function GearBookingView() {
     );
     return total + (selection.item.dailyRateUsd ?? 0) * selection.quantity * rentalDays;
   }, 0);
+
+  useEffect(() => {
+    const firstMethod = paymentMethods[0];
+    if (firstMethod && !paymentMethods.some((method) => method.method === paymentMethod)) {
+      setPaymentMethod(firstMethod.method);
+    }
+  }, [paymentMethod, paymentMethods]);
 
   useEffect(() => {
     if (paypalReturnHandled.current) return;
@@ -285,6 +300,13 @@ export function GearBookingView() {
       );
       return;
     }
+    if (isLoadingPaymentMethods || paymentMethodsError || !selectedPaymentMethod) {
+      setError(
+        paymentMethodsError ||
+          "Payment options are still loading or unavailable. Refresh them before submitting.",
+      );
+      return;
+    }
     setIsSubmitting(true);
     let paypalBookingReference: string | null = null;
 
@@ -323,6 +345,23 @@ export function GearBookingView() {
         return;
       }
       const booking = Array.isArray(data) ? data[0] : null;
+      const emailPayload = {
+        ...payload,
+        bookingReference:
+          typeof booking?.booking_reference === "string" ? booking.booking_reference : "",
+        ...(paymentMethod === "bank_transfer"
+          ? {
+              paymentDetails: {
+                bankName: selectedPaymentMethod.bankName,
+                accountName: selectedPaymentMethod.accountName,
+                accountNumber: selectedPaymentMethod.accountNumber,
+                branchName: selectedPaymentMethod.branchName,
+                swiftCode: selectedPaymentMethod.swiftCode,
+                instructions: selectedPaymentMethod.bankInstructions,
+              },
+            }
+          : {}),
+      };
       if (paymentMethod === "paypal") {
         const reference = booking?.booking_reference;
         const checkoutToken = booking?.paypal_checkout_token;
@@ -331,7 +370,7 @@ export function GearBookingView() {
           return;
         }
         paypalBookingReference = reference;
-        if (!(await sendBookingEmail(payload))) {
+        if (!(await sendBookingEmail(emailPayload))) {
           window.sessionStorage.setItem(bookingEmailWarningKey(reference), bookingEmailWarning);
         }
         setPaypalRetry({ bookingReference: reference, checkoutToken });
@@ -342,13 +381,21 @@ export function GearBookingView() {
         window.location.assign(checkout.approvalUrl);
         return;
       }
-      const emailSent = await sendBookingEmail(payload);
+      const emailSent = await sendBookingEmail(emailPayload);
       setNotice(
         `${
           booking?.booking_reference
             ? `Request ${booking.booking_reference} was submitted. It is not confirmed until staff approval or verified payment.`
             : "Your request was submitted. It is not confirmed until staff approval or verified payment."
-        } ${emailSent ? "The team has been notified by email." : bookingEmailWarning}`,
+        } ${
+          paymentMethod === "bank_transfer"
+            ? emailSent
+              ? "Bank transfer details have been emailed to you. Staff will verify payment before approving the booking."
+              : bookingEmailWarning
+            : emailSent
+              ? "The team has been notified by email."
+              : bookingEmailWarning
+        }`,
       );
     } catch (submitError: unknown) {
       setError(
@@ -754,48 +801,43 @@ export function GearBookingView() {
                 </p>
               </div>
 
+              {isLoadingPaymentMethods && <p role="status">Loading payment options…</p>}
+              {paymentMethodsError && (
+                <div className="payment-method-error" role="alert">
+                  <span>{paymentMethodsError}</span>
+                  <button
+                    type="button"
+                    className="button button-outline"
+                    onClick={refreshPaymentMethods}
+                  >
+                    Try again
+                  </button>
+                </div>
+              )}
+              {!isLoadingPaymentMethods && !paymentMethodsError && paymentMethods.length === 0 && (
+                <p className="payment-method-error" role="alert">
+                  No payment methods are currently available. Please contact the team.
+                </p>
+              )}
               <div className="payment-methods" role="radiogroup" aria-label="Payment method">
-                <label className={paymentMethod === "paypal" ? "is-selected" : ""}>
-                  <input
-                    type="radio"
-                    name="paymentMethod"
-                    value="paypal"
-                    checked={paymentMethod === "paypal"}
-                    onChange={() => setPaymentMethod("paypal")}
-                  />
-                  <span>
-                    <strong>PayPal</strong>
-                    <small>Online payment through PayPal.</small>
-                  </span>
-                </label>
-                <label className={paymentMethod === "cash" ? "is-selected" : ""}>
-                  <input
-                    type="radio"
-                    name="paymentMethod"
-                    value="cash"
-                    checked={paymentMethod === "cash"}
-                    onChange={() => setPaymentMethod("cash")}
-                  />
-                  <span>
-                    <strong>Cash at handoff</strong>
-                    <small>Pay when gear is delivered or collected.</small>
-                  </span>
-                </label>
-                <label className={paymentMethod === "card_in_person" ? "is-selected" : ""}>
-                  <input
-                    type="radio"
-                    name="paymentMethod"
-                    value="card_in_person"
-                    checked={paymentMethod === "card_in_person"}
-                    onChange={() => setPaymentMethod("card_in_person")}
-                  />
-                  <span>
-                    <strong>Card at handoff</strong>
-                    <small>
-                      Pay by card using the team’s terminal. No card details are entered here.
-                    </small>
-                  </span>
-                </label>
+                {paymentMethods.map((method) => (
+                  <label
+                    className={paymentMethod === method.method ? "is-selected" : ""}
+                    key={method.method}
+                  >
+                    <input
+                      type="radio"
+                      name="paymentMethod"
+                      value={method.method}
+                      checked={paymentMethod === method.method}
+                      onChange={() => setPaymentMethod(method.method)}
+                    />
+                    <span>
+                      <strong>{method.displayName}</strong>
+                      <small>{method.description}</small>
+                    </span>
+                  </label>
+                ))}
               </div>
 
               <p className="payment-information">
@@ -803,8 +845,48 @@ export function GearBookingView() {
                   ? hasUnpricedSelection
                     ? "PayPal is available after all selected gear has a confirmed daily rate. Choose payment at handoff or contact us for a quote."
                     : "Pay securely through PayPal. Your booking is confirmed only after the payment is verified."
-                  : "The team will record this payment at the handoff. No payment details are collected here."}
+                  : paymentMethod === "bank_transfer"
+                    ? "Your request will remain pending until staff verifies your bank transfer and approves the booking."
+                    : "The team will record this payment at the handoff. No payment details are collected here."}
               </p>
+              {selectedPaymentMethod?.method === "bank_transfer" && (
+                <div className="bank-transfer-details">
+                  <h3>Bank transfer details</h3>
+                  <dl>
+                    <div>
+                      <dt>Bank</dt>
+                      <dd>{selectedPaymentMethod.bankName}</dd>
+                    </div>
+                    <div>
+                      <dt>Account name</dt>
+                      <dd>{selectedPaymentMethod.accountName}</dd>
+                    </div>
+                    <div>
+                      <dt>Account number</dt>
+                      <dd>{selectedPaymentMethod.accountNumber}</dd>
+                    </div>
+                    {selectedPaymentMethod.branchName && (
+                      <div>
+                        <dt>Branch</dt>
+                        <dd>{selectedPaymentMethod.branchName}</dd>
+                      </div>
+                    )}
+                    {selectedPaymentMethod.swiftCode && (
+                      <div>
+                        <dt>SWIFT / BIC</dt>
+                        <dd>{selectedPaymentMethod.swiftCode}</dd>
+                      </div>
+                    )}
+                    {selectedPaymentMethod.bankInstructions && (
+                      <div>
+                        <dt>Instructions</dt>
+                        <dd>{selectedPaymentMethod.bankInstructions}</dd>
+                      </div>
+                    )}
+                  </dl>
+                  <p>We’ll also email these details after you submit your request.</p>
+                </div>
+              )}
               <div className="booking-review">
                 <h3>Booking summary</h3>
                 <ul>

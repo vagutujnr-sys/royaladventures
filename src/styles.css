@@ -449,6 +449,13 @@ h1 {
   line-height: 1.02;
   text-transform: none;
 }
+.hero h1 .hero-accent {
+  display: inline-block;
+  max-width: 100%;
+  font-size: 0.82em;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
 h1 span,
 .final-cta h2 span,
 .panorama h2 span {
@@ -1051,11 +1058,29 @@ h2 {
   gap: 18px;
   margin-top: 28px;
 }
-.contact-cards > div {
+.contact-cards > div,
+.contact-cards > a {
+  display: block;
   padding: 24px;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--secondary);
+}
+.contact-cards > a {
+  color: inherit;
+  text-decoration: none;
+  transition:
+    border-color 160ms ease,
+    transform 160ms ease;
+}
+.contact-cards > a:hover {
+  border-color: var(--ocean);
+  transform: translateY(-2px);
+}
+.contact-cards > a:focus-visible,
+.contact-map-link:focus-visible {
+  outline: 3px solid var(--ocean);
+  outline-offset: 3px;
 }
 .contact-cards svg {
   color: var(--ocean);
@@ -1069,6 +1094,51 @@ h2 {
   margin-top: 7px;
   color: var(--muted-foreground);
   font-size: 15px;
+}
+.contact-cards a span {
+  display: block;
+  margin-top: 7px;
+  color: var(--muted-foreground);
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.contact-map-panel {
+  margin-top: 28px;
+  padding: 24px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--secondary);
+}
+.contact-map-heading h3 {
+  font-family: var(--font-heading);
+  font-size: 26px;
+}
+.contact-map-heading p {
+  margin-top: 7px;
+  color: var(--muted-foreground);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.contact-map-frame {
+  min-height: 300px;
+  margin-top: 18px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--muted);
+}
+.contact-map-frame iframe {
+  display: block;
+  width: 100%;
+  height: 360px;
+  border: 0;
+}
+.contact-map-link {
+  display: inline-block;
+  margin-top: 14px;
+  color: var(--ocean);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .story-image {
   height: 330px;
@@ -5532,6 +5602,630 @@ footer {
   }
   .admin-gear-editor {
     min-width: 285px;
+  }
+}
+
+@media (min-width: 761px) {
+  .admin-sidebar {
+    flex-basis: 232px;
+    width: 232px;
+    padding: 18px 14px 14px;
+  }
+  .admin-brand {
+    margin-bottom: 24px;
+  }
+  .admin-brand img {
+    width: 190px;
+    height: 118px;
+  }
+  .admin-nav button {
+    min-height: 44px;
+    gap: 11px;
+    padding-inline: 12px;
+    font-size: 14px;
+  }
+  .admin-nav button > svg {
+    width: 19px;
+    height: 19px;
+  }
+  .admin-nav-count {
+    min-width: 22px;
+    height: 22px;
+  }
+  .admin-sidebar-bottom .admin-view-site {
+    min-height: 46px;
+    margin-top: 13px;
+    font-size: 13px;
+  }
+  .admin-profile {
+    min-height: 47px;
+    gap: 9px;
+    padding-top: 9px;
+  }
+  .admin-profile-avatar {
+    width: 35px;
+    height: 35px;
+  }
+  .admin-profile > strong {
+    font-size: 14px;
+  }
+  .admin-topbar {
+    min-height: 66px;
+    padding-inline: 23px;
+  }
+  .admin-breadcrumb {
+    gap: 10px;
+    font-size: 14px;
+  }
+  .admin-topbar-actions {
+    gap: 10px;
+  }
+  .admin-search {
+    width: 225px;
+    height: 36px;
+  }
+  .admin-online-pill {
+    min-height: 33px;
+    gap: 8px;
+    padding-inline: 11px;
+    font-size: 12px;
+  }
+  .admin-online-pill > span {
+    width: 9px;
+    height: 9px;
+  }
+  .admin-topbar-icon-button {
+    width: 34px;
+    height: 34px;
+  }
+  .admin-signout-button {
+    min-height: 36px;
+    gap: 7px;
+    padding-inline: 12px;
+    font-size: 12px;
+  }
+  .admin-primary-action {
+    min-height: 40px;
+    gap: 8px;
+    padding-inline: 14px;
+    font-size: 13px;
+  }
+  .admin-content {
+    padding: 9px 18px 18px;
+  }
+  .admin-notice {
+    margin-block: 12px;
+    padding: 11px 13px;
+    font-size: 13px;
+  }
+  .admin-welcome {
+    min-height: 150px;
+    margin-bottom: 14px;
+    padding: 18px 22px;
+    border-radius: 14px;
+  }
+  .admin-welcome h1 {
+    font-size: clamp(30px, 3.2vw, 42px);
+  }
+  .admin-welcome > div > p:last-child {
+    margin-top: 6px;
+    font-size: 18px;
+  }
+  .admin-welcome > div::after {
+    width: 72px;
+    height: 4px;
+    margin-top: 10px;
+  }
+  .admin-stats {
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .admin-stat-card.admin-stat-horizontal {
+    min-height: 112px;
+    gap: 12px;
+    padding: 14px 14px 18px;
+    border-radius: 14px;
+  }
+  .admin-stat-horizontal .admin-stat-icon {
+    width: 64px;
+    height: 64px;
+  }
+  .admin-stat-copy {
+    gap: 4px;
+    font-size: 14px;
+  }
+  .admin-stat-horizontal .admin-stat-number {
+    font-size: clamp(27px, 2.4vw, 36px);
+  }
+  .admin-stat-progress {
+    right: 14px;
+    bottom: 9px;
+    left: 14px;
+    height: 3px;
+  }
+  .admin-home-grid {
+    gap: 14px;
+  }
+  .admin-home-panel {
+    min-height: 230px;
+    border-radius: 14px;
+  }
+  .admin-home-panel-heading {
+    min-height: 53px;
+    padding-inline: 18px;
+  }
+  .admin-home-panel-heading h2 {
+    gap: 11px;
+    font-size: 17px;
+  }
+  .admin-home-panel-heading > button {
+    font-size: 13px;
+  }
+  .admin-recent-bookings {
+    padding: 5px 18px 8px;
+  }
+  .admin-recent-booking {
+    min-height: 54px;
+    gap: 10px;
+    padding-block: 5px;
+  }
+  .admin-recent-avatar {
+    width: 39px;
+    height: 39px;
+  }
+  .admin-recent-booking-copy {
+    gap: 3px;
+  }
+  .admin-recent-booking-copy strong {
+    font-size: 14px;
+  }
+  .admin-recent-booking-copy small {
+    font-size: 12px;
+  }
+  .admin-home-status {
+    min-width: 86px;
+    min-height: 30px;
+    padding-inline: 11px;
+    font-size: 12px;
+  }
+  .admin-home-empty {
+    min-height: 160px;
+  }
+  .admin-quick-action-list {
+    gap: 10px;
+    padding: 12px 13px 23px;
+  }
+  .admin-quick-action-list > button {
+    min-height: 124px;
+    gap: 8px;
+    border-radius: 13px;
+  }
+  .admin-quick-action-arrow {
+    width: 24px;
+    height: 24px;
+  }
+  .admin-panel {
+    padding: 18px;
+  }
+  .admin-panel-heading h2 {
+    font-size: 20px;
+  }
+  .admin-panel-heading p {
+    margin-top: 5px;
+    font-size: 13px;
+  }
+  .admin-requests-panel {
+    margin-top: 14px;
+    padding-bottom: 14px;
+  }
+  .admin-table-tools {
+    gap: 10px;
+    margin: 10px 0;
+  }
+  .admin-table-tools label {
+    min-width: 190px;
+    gap: 4px;
+  }
+  .admin-table-tools input,
+  .admin-table-tools select {
+    min-height: 36px;
+    padding: 6px 9px;
+    font-size: 13px;
+  }
+  .admin-table-wrap {
+    margin-top: 14px;
+  }
+  .admin-requests-table th {
+    height: 38px;
+    padding-inline: 12px;
+  }
+  .admin-requests-table th:first-child,
+  .admin-requests-table td:first-child {
+    padding-left: 18px;
+  }
+  .admin-requests-table td {
+    height: 56px;
+    padding: 8px 12px;
+    font-size: 13px;
+  }
+  .admin-customer-cell {
+    min-width: 170px;
+    gap: 9px;
+  }
+  .admin-customer-avatar {
+    width: 34px;
+    height: 34px;
+  }
+  .admin-customer-cell strong,
+  .admin-cell-title {
+    font-size: 13px;
+  }
+  .admin-customer-cell small,
+  .admin-cell-subtitle {
+    font-size: 11px;
+  }
+  .admin-status {
+    min-height: 24px;
+    padding-inline: 8px;
+    font-size: 10px;
+  }
+  .admin-table-footnote {
+    margin-top: 8px;
+    font-size: 12px;
+  }
+  .admin-stock-control {
+    gap: 8px;
+  }
+  .admin-stock-control button {
+    width: 30px;
+    height: 30px;
+  }
+  .admin-stock-control strong {
+    font-size: 14px;
+  }
+  .admin-inline-number,
+  .admin-rate-input input,
+  .admin-fulfillment input,
+  .admin-fulfillment select,
+  .admin-new-booking-form input,
+  .admin-new-booking-form select {
+    min-height: 36px;
+    padding: 6px 9px;
+    font-size: 13px;
+  }
+  .admin-inline-number {
+    width: 70px;
+  }
+  .admin-rate-input {
+    width: 124px;
+    min-height: 36px;
+    padding-inline: 8px;
+    font-size: 13px;
+  }
+  .admin-small-action {
+    min-height: 34px;
+    padding-inline: 9px;
+    font-size: 12px;
+  }
+  .admin-card-actions {
+    gap: 10px;
+    margin-top: 14px;
+    padding-top: 12px;
+  }
+  .admin-fulfillment-grid {
+    gap: 13px;
+    margin-top: 16px;
+  }
+  .admin-fulfillment {
+    gap: 10px;
+    padding: 14px;
+  }
+  .admin-fulfillment-title {
+    gap: 9px;
+    padding-bottom: 9px;
+  }
+  .admin-fulfillment-title strong {
+    font-size: 14px;
+  }
+  .admin-fulfillment-title small,
+  .admin-fulfillment label,
+  .admin-new-booking-form label {
+    font-size: 12px;
+  }
+  .admin-schedule-list {
+    gap: 12px;
+  }
+  .admin-schedule-filters {
+    padding: 16px;
+  }
+  .admin-filter-button {
+    min-height: 36px;
+    font-size: 12px;
+  }
+  .admin-pagination {
+    gap: 10px;
+    padding-top: 9px;
+    font-size: 12px;
+  }
+  .admin-pagination > div {
+    gap: 9px;
+  }
+  .admin-pagination button {
+    min-height: 30px;
+    padding: 4px 9px;
+  }
+  .admin-inventory-table td:first-child {
+    min-width: 330px;
+  }
+  .admin-gear-editor {
+    min-width: 300px;
+    gap: 10px;
+  }
+  .admin-gear-editor > img {
+    width: 64px;
+    height: 60px;
+  }
+  .admin-gear-editor-fields {
+    gap: 5px;
+  }
+  .admin-gear-name-input,
+  .admin-gear-description-input {
+    min-height: 32px;
+    padding: 5px 8px;
+  }
+  .admin-gear-description-input {
+    font-size: 11px;
+  }
+  .admin-image-upload {
+    min-height: 27px;
+    padding: 4px 8px;
+    font-size: 11px;
+  }
+  .admin-detail-dialog {
+    width: min(580px, 100%);
+    padding: 22px;
+    border-radius: 14px;
+  }
+  .admin-detail-heading h2 {
+    font-size: 30px;
+  }
+  .admin-detail-line,
+  .admin-detail-group {
+    font-size: 13px;
+  }
+  .admin-detail-group {
+    gap: 8px;
+    margin-top: 14px;
+    padding: 13px;
+  }
+  .admin-detail-group > strong {
+    font-size: 14px;
+  }
+  .admin-detail-actions {
+    gap: 9px;
+    margin-top: 17px;
+  }
+  .admin-cancel-action,
+  .admin-delete-action {
+    min-height: 40px;
+    padding-inline: 13px;
+    font-size: 13px;
+  }
+  .admin-new-booking-form {
+    gap: 12px;
+    margin-top: 16px;
+  }
+  .admin-footer {
+    padding-top: 15px;
+    font-size: 11px;
+  }
+}
+
+.admin-payment-method-list {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+}
+.admin-payment-method-card {
+  padding: 16px;
+  border: 1px solid var(--admin-line);
+  border-radius: 10px;
+  background: #fff;
+}
+.admin-payment-method-heading,
+.admin-payment-method-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.admin-payment-method-heading > strong {
+  color: var(--navy);
+  font-size: 16px;
+}
+.admin-payment-enabled {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--admin-muted);
+  font-size: 12px;
+  font-weight: 650;
+}
+.admin-payment-enabled input {
+  width: 16px;
+  height: 16px;
+  accent-color: #1b3156;
+}
+.admin-payment-method-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 13px;
+}
+.admin-payment-method-fields label {
+  display: grid;
+  gap: 5px;
+  color: var(--admin-muted);
+  font-size: 12px;
+  font-weight: 650;
+}
+.admin-payment-method-fields input,
+.admin-payment-method-fields textarea {
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 9px;
+  border: 1px solid var(--admin-line);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--admin-ink);
+  font: inherit;
+  font-size: 13px;
+}
+.admin-payment-method-fields textarea {
+  min-height: 58px;
+  resize: vertical;
+}
+.admin-payment-method-fields input:focus-visible,
+.admin-payment-method-fields textarea:focus-visible {
+  outline: 2px solid #bd9a34;
+  outline-offset: 1px;
+}
+.admin-payment-method-fields input:disabled,
+.admin-payment-method-fields textarea:disabled {
+  background: #f5f6f7;
+  color: #78859a;
+}
+.admin-bank-details-fields {
+  margin-top: 16px;
+  padding-top: 13px;
+  border-top: 1px solid var(--admin-line);
+}
+.admin-bank-details-fields h3 {
+  color: var(--navy);
+  font-size: 14px;
+}
+.admin-bank-details-fields > p {
+  margin-top: 10px;
+  color: var(--admin-muted);
+  font-size: 12px;
+}
+.admin-payment-method-actions {
+  justify-content: flex-end;
+  margin-top: 13px;
+}
+.admin-team-invite-description {
+  max-width: 700px;
+  margin-top: 14px;
+  color: var(--admin-muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.admin-team-invite-form {
+  display: grid;
+  max-width: 700px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px 12px;
+  margin-top: 18px;
+}
+.admin-team-invite-form label {
+  grid-column: 1 / -1;
+  color: var(--admin-muted);
+  font-size: 12px;
+  font-weight: 650;
+}
+.admin-team-invite-form input {
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 10px;
+  border: 1px solid var(--admin-line);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--admin-ink);
+  font: inherit;
+  font-size: 13px;
+}
+.admin-team-invite-form input:focus-visible {
+  outline: 2px solid #bd9a34;
+  outline-offset: 1px;
+}
+.admin-team-invite-form input:disabled {
+  background: #f5f6f7;
+  color: #78859a;
+}
+.admin-team-invite-form .admin-primary-action {
+  min-height: 38px;
+}
+.admin-bank-transfer-pending {
+  color: #8a641c;
+  font-size: 11px;
+  font-weight: 700;
+}
+.bank-transfer-details {
+  margin: 14px 0;
+  padding: 14px;
+  border: 1px solid #e8ddb3;
+  border-radius: 8px;
+  background: #fffdf5;
+  color: #344967;
+}
+.bank-transfer-details h3 {
+  color: var(--navy);
+  font-size: 16px;
+}
+.bank-transfer-details dl {
+  display: grid;
+  gap: 7px;
+  margin-top: 10px;
+}
+.bank-transfer-details dl > div {
+  display: grid;
+  grid-template-columns: minmax(110px, 0.35fr) minmax(0, 1fr);
+  gap: 10px;
+}
+.bank-transfer-details dt {
+  color: var(--admin-muted);
+  font-weight: 650;
+}
+.bank-transfer-details dd {
+  margin: 0;
+  color: var(--navy);
+  overflow-wrap: anywhere;
+}
+.bank-transfer-details > p {
+  margin-top: 11px;
+  color: var(--admin-muted);
+  font-size: 12px;
+}
+.payment-method-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  color: #9a453f;
+}
+
+@media (max-width: 600px) {
+  .admin-payment-method-card {
+    padding: 13px;
+  }
+  .admin-payment-method-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .admin-payment-method-fields {
+    grid-template-columns: 1fr;
+    gap: 9px;
+  }
+  .admin-team-invite-form {
+    grid-template-columns: 1fr;
+  }
+  .admin-team-invite-form label {
+    grid-column: auto;
+  }
+  .bank-transfer-details dl > div {
+    grid-template-columns: 1fr;
+    gap: 2px;
   }
   .admin-gear-editor > img {
     width: 58px;

@@ -29,6 +29,7 @@ describe("mapAdminDashboardData", () => {
           dropoff_method: "delivery",
           pickup_method: "staff_pickup",
           location: "Seven Mile Beach",
+          payment_preference: "cash",
           payment_status: "pending",
           payment_method: null,
           payment_amount: null,

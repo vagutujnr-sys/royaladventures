@@ -3,12 +3,17 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AdminDashboard } from "@/components/admin-dashboard";
 
-const { getSupabaseBrowserClientMock } = vi.hoisted(() => ({
+const { getSupabaseBrowserClientMock, inviteAdditionalAdminMock } = vi.hoisted(() => ({
   getSupabaseBrowserClientMock: vi.fn(),
+  inviteAdditionalAdminMock: vi.fn(),
 }));
 
 vi.mock("@/lib/supabase-client", () => ({
   getSupabaseBrowserClient: getSupabaseBrowserClientMock,
+}));
+
+vi.mock("@/lib/admin-setup", () => ({
+  inviteAdditionalAdmin: inviteAdditionalAdminMock,
 }));
 
 afterEach(() => {
@@ -18,6 +23,146 @@ afterEach(() => {
 });
 
 describe("Admin dashboard record actions", () => {
+  it("saves bank transfer details and enables them for website checkout", async () => {
+    const records = {
+      gear_inventory: [],
+      bookings: [],
+      payment_method_settings: [
+        {
+          method: "bank_transfer",
+          display_name: "Bank transfer",
+          description: "Transfer payment to our bank account.",
+          enabled: false,
+          sort_order: 4,
+          bank_name: "",
+          account_name: "",
+          account_number: "",
+          branch_name: "",
+          swift_code: "",
+          bank_instructions: "",
+        },
+      ],
+    };
+    const updateEq = vi.fn(async (_column: string, value: string) => {
+      const current = records.payment_method_settings[0];
+      if (!current) throw new Error("Bank transfer settings were not loaded.");
+      Object.assign(current, updateValues);
+      expect(value).toBe("bank_transfer");
+      return { error: null };
+    });
+    let updateValues: Record<string, unknown> = {};
+    const update = vi.fn((values: Record<string, unknown>) => {
+      updateValues = values;
+      return { eq: updateEq };
+    });
+    const client = {
+      auth: {
+        onAuthStateChange: () => ({
+          data: { subscription: { unsubscribe: vi.fn() } },
+        }),
+        getSession: vi.fn().mockResolvedValue({
+          data: { session: { user: { id: "admin-id" } } },
+          error: null,
+        }),
+      },
+      rpc: vi.fn().mockResolvedValue({ data: true, error: null }),
+      from: vi.fn((table: keyof typeof records) => ({
+        select: vi.fn(() => ({
+          order: vi.fn().mockResolvedValue({ data: records[table], error: null }),
+        })),
+        update,
+      })),
+    };
+    getSupabaseBrowserClientMock.mockReturnValue(client);
+
+    render(<AdminDashboard />);
+    const navigation = await screen.findByRole("complementary", { name: "Admin navigation" });
+    fireEvent.click(within(navigation).getByRole("button", { name: "Payment Methods" }));
+
+    fireEvent.change(screen.getByLabelText("Bank name"), {
+      target: { value: "Island Bank" },
+    });
+    fireEvent.change(screen.getByLabelText("Account name"), {
+      target: { value: "Royal Adventures Cayman" },
+    });
+    fireEvent.change(screen.getByLabelText("Account number"), {
+      target: { value: "123456789" },
+    });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Available at checkout" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save method" }));
+
+    await waitFor(() => {
+      expect(update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          enabled: true,
+          bank_name: "Island Bank",
+          account_name: "Royal Adventures Cayman",
+          account_number: "123456789",
+        }),
+      );
+      expect(updateEq).toHaveBeenCalledWith("method", "bank_transfer");
+    });
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Bank transfer checkout settings saved.",
+    );
+    expect(screen.getByRole("checkbox", { name: "Available at checkout" })).toBeChecked();
+  });
+
+  it("sends a server-verified invitation to create another admin account", async () => {
+    inviteAdditionalAdminMock.mockResolvedValue({
+      email: "new-admin@example.com",
+    });
+    const records = {
+      gear_inventory: [],
+      bookings: [],
+      payment_method_settings: [],
+    };
+    const client = {
+      auth: {
+        onAuthStateChange: () => ({
+          data: { subscription: { unsubscribe: vi.fn() } },
+        }),
+        getSession: vi.fn().mockResolvedValue({
+          data: {
+            session: {
+              access_token: "verified-test-access-token",
+              user: { id: "admin-id" },
+            },
+          },
+          error: null,
+        }),
+      },
+      rpc: vi.fn().mockResolvedValue({ data: true, error: null }),
+      from: vi.fn((table: keyof typeof records) => ({
+        select: vi.fn(() => ({
+          order: vi.fn().mockResolvedValue({ data: records[table], error: null }),
+        })),
+      })),
+    };
+    getSupabaseBrowserClientMock.mockReturnValue(client);
+
+    render(<AdminDashboard />);
+    const navigation = await screen.findByRole("complementary", { name: "Admin navigation" });
+    fireEvent.click(within(navigation).getByRole("button", { name: "Admin Accounts" }));
+    fireEvent.change(screen.getByLabelText("Administrator email address"), {
+      target: { value: "new-admin@example.com" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send admin invitation" }));
+
+    await waitFor(() => {
+      expect(inviteAdditionalAdminMock).toHaveBeenCalledWith({
+        data: {
+          email: "new-admin@example.com",
+          accessToken: "verified-test-access-token",
+        },
+      });
+    });
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Invitation sent to new-admin@example.com.",
+    );
+    expect(screen.getByLabelText("Administrator email address")).toHaveValue("");
+  });
+
   it("keeps inventory edits as drafts until Save is clicked", async () => {
     const inventory = [
       {

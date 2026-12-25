@@ -72,3 +72,55 @@ export const createInitialAdmin = createServerFn({ method: "POST" })
 
     return { email: initialAdminEmail };
   });
+
+export const inviteAdditionalAdmin = createServerFn({ method: "POST" })
+  .validator(
+    z.object({
+      email: z.string().trim().email().max(254),
+      accessToken: z.string().min(20).max(4096),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const supabase = await getAdminClient();
+    if (!supabase) throw new Error("Admin invitations are not configured on the server.");
+
+    const { data: userData, error: userError } = await supabase.auth.getUser(data.accessToken);
+    if (userError || !userData.user) {
+      throw new Error("Your administrator session could not be verified. Sign in again.");
+    }
+
+    const { data: adminEntry, error: adminError } = await supabase
+      .from("admin_users")
+      .select("user_id")
+      .eq("user_id", userData.user.id)
+      .maybeSingle();
+    if (adminError) throw new Error(`Could not verify admin access: ${adminError.message}`);
+    if (!adminEntry) throw new Error("Admin access is required to invite another administrator.");
+
+    if (userData.user.email?.toLowerCase() === data.email.toLowerCase()) {
+      throw new Error("Enter a different email address for the new administrator.");
+    }
+
+    const { data: invitation, error: inviteError } = await supabase.auth.admin.inviteUserByEmail(
+      data.email,
+    );
+    if (inviteError) throw new Error(`Could not invite the administrator: ${inviteError.message}`);
+    if (!invitation.user) throw new Error("Supabase returned no user for the admin invitation.");
+
+    const { error: grantError } = await supabase
+      .from("admin_users")
+      .insert({ user_id: invitation.user.id });
+    if (grantError) {
+      const { error: cleanupError } = await supabase.auth.admin.deleteUser(invitation.user.id);
+      if (cleanupError) {
+        throw new Error(
+          `Could not grant admin access: ${grantError.message}. The invited account could not be removed: ${cleanupError.message}`,
+        );
+      }
+      throw new Error(
+        `Could not grant admin access: ${grantError.message}. The invitation was canceled.`,
+      );
+    }
+
+    return { email: data.email };
+  });

@@ -258,7 +258,7 @@ if (!in_array($dropoffMethod, ['delivery', 'customer_pickup'], true)) {
 if (!in_array($pickupMethod, ['staff_pickup', 'customer_dropoff'], true)) {
     respond(422, ['ok' => false, 'error' => 'Choose a valid gear return method.']);
 }
-if (!in_array($paymentMethod, ['paypal', 'cash', 'card_in_person'], true)) {
+if (!in_array($paymentMethod, ['paypal', 'cash', 'card_in_person', 'bank_transfer'], true)) {
     respond(422, ['ok' => false, 'error' => 'Choose a valid payment preference.']);
 }
 if (($dropoffMethod === 'delivery' || $pickupMethod === 'staff_pickup') && $location === '') {
@@ -297,6 +297,33 @@ foreach ($items as $item) {
     ];
 }
 
+$bookingReference = cleanText($request['bookingReference'] ?? '');
+$paymentDetails = null;
+if ($paymentMethod === 'bank_transfer') {
+    $rawPaymentDetails = $request['paymentDetails'] ?? null;
+    if (!is_array($rawPaymentDetails)
+        || !preg_match('/^RA-[A-Z0-9]{8}$/D', $bookingReference)) {
+        respond(422, ['ok' => false, 'error' => 'Bank transfer instructions are unavailable.']);
+    }
+
+    $paymentDetails = [
+        'bankName' => cleanText($rawPaymentDetails['bankName'] ?? ''),
+        'accountName' => cleanText($rawPaymentDetails['accountName'] ?? ''),
+        'accountNumber' => cleanText($rawPaymentDetails['accountNumber'] ?? ''),
+        'branchName' => cleanText($rawPaymentDetails['branchName'] ?? ''),
+        'swiftCode' => cleanText($rawPaymentDetails['swiftCode'] ?? ''),
+        'instructions' => cleanText($rawPaymentDetails['instructions'] ?? ''),
+    ];
+    if ($paymentDetails['bankName'] === '' || strlen($paymentDetails['bankName']) > 100
+        || $paymentDetails['accountName'] === '' || strlen($paymentDetails['accountName']) > 100
+        || $paymentDetails['accountNumber'] === '' || strlen($paymentDetails['accountNumber']) > 64
+        || strlen($paymentDetails['branchName']) > 100
+        || strlen($paymentDetails['swiftCode']) > 20
+        || strlen($paymentDetails['instructions']) > 500) {
+        respond(422, ['ok' => false, 'error' => 'Bank transfer details are incomplete or invalid.']);
+    }
+}
+
 $recipient = getenv('ROYAL_ADVENTURES_EMAIL_TO') ?: '';
 $sender = getenv('ROYAL_ADVENTURES_EMAIL_FROM') ?: 'no-reply@royaladventurescayman.com';
 if (!filter_var($recipient, FILTER_VALIDATE_EMAIL) || !filter_var($sender, FILTER_VALIDATE_EMAIL)) {
@@ -320,11 +347,13 @@ $paymentLabels = [
     'paypal' => 'PayPal',
     'cash' => 'Cash at handoff',
     'card_in_person' => 'Card at handoff',
+    'bank_transfer' => 'Bank transfer',
 ];
 
 $lines = [
     'New gear booking request',
     '',
+    'Booking reference: ' . ($bookingReference !== '' ? $bookingReference : 'Not available'),
     'Customer: ' . $name,
     'Email: ' . $email,
     'Mobile: ' . ($phone !== '' ? $phone : 'Not provided'),
@@ -359,12 +388,54 @@ $headers = [
     'X-Mailer: Royal Adventures Cayman Email API',
 ];
 
-if (!mail($recipient, 'New gear booking request', implode("\r\n", $lines), implode("\r\n", $headers))) {
+$subject = 'New gear booking request';
+$operationsBody = implode("\r\n", $lines);
+$emailSent = false;
+if ($paymentDetails !== null) {
+    $customerLines = [
+        'Thank you for submitting your gear booking request.',
+        '',
+        'Booking reference: ' . $bookingReference,
+        '',
+        'Bank transfer details:',
+        'Bank: ' . $paymentDetails['bankName'],
+        'Account name: ' . $paymentDetails['accountName'],
+        'Account number: ' . $paymentDetails['accountNumber'],
+    ];
+    if ($paymentDetails['branchName'] !== '') {
+        $customerLines[] = 'Branch: ' . $paymentDetails['branchName'];
+    }
+    if ($paymentDetails['swiftCode'] !== '') {
+        $customerLines[] = 'SWIFT / BIC: ' . $paymentDetails['swiftCode'];
+    }
+    $customerLines[] = 'Transfer reference: ' . $bookingReference;
+    if ($paymentDetails['instructions'] !== '') {
+        $customerLines[] = '';
+        $customerLines[] = 'Additional instructions:';
+        $customerLines[] = $paymentDetails['instructions'];
+    }
+    $customerLines[] = '';
+    $customerLines[] = 'Your booking is not confirmed until the team verifies the transfer and approves the request.';
+    $emailSent = sendToCustomerAndOperations(
+        $email,
+        $recipient,
+        $sender,
+        $subject,
+        $operationsBody,
+        implode("\r\n", $customerLines),
+    );
+} else {
+    $emailSent = mail($recipient, $subject, $operationsBody, implode("\r\n", $headers));
+}
+
+if (!$emailSent) {
     error_log('Royal Adventures email API: PHP mail() did not accept a booking request.');
     respond(502, ['ok' => false, 'error' => 'The request could not be sent. Please try again later.']);
 }
 
 respond(200, [
     'ok' => true,
-    'message' => 'Your request was submitted for email delivery. This is not a confirmed reservation.',
+    'message' => $paymentDetails !== null
+        ? 'Booking request and bank transfer details were emailed. The booking is not confirmed.'
+        : 'Your request was submitted for email delivery. This is not a confirmed reservation.',
 ]);

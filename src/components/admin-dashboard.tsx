@@ -23,6 +23,7 @@ import {
   Trash2,
   Upload,
   UserRound,
+  UserPlus,
   Waves,
   X,
 } from "lucide-react";
@@ -38,8 +39,21 @@ import {
 import { fallbackGearImages } from "@/lib/site-content";
 import { GEAR_IMAGE_BUCKET } from "@/hooks/use-public-gear";
 import { getSupabaseBrowserClient } from "@/lib/supabase-client";
+import {
+  mapPaymentMethodSettings,
+  type PaymentMethodKey,
+  type PaymentMethodSetting,
+} from "@/lib/payment-methods";
+import { inviteAdditionalAdmin } from "@/lib/admin-setup";
 
-type AdminView = "overview" | "bookings" | "inventory" | "schedule" | "payments";
+type AdminView =
+  | "overview"
+  | "bookings"
+  | "inventory"
+  | "schedule"
+  | "payments"
+  | "payment_methods"
+  | "admin_accounts";
 type AccessState =
   | "checking"
   | "not_configured"
@@ -55,6 +69,7 @@ type FulfillmentDraft = {
   pickup?: Partial<AdminBooking["pickup"]>;
 };
 type InventoryImageDraft = { file: File; previewUrl: string };
+type PaymentMethodDraft = Partial<Omit<PaymentMethodSetting, "method">>;
 const ADMIN_PAGE_SIZE = 6;
 
 function AdminPagination({
@@ -95,6 +110,8 @@ const navigation: { id: AdminView; label: string; icon: typeof LayoutDashboard }
   { id: "inventory", label: "Gear Inventory", icon: Package },
   { id: "schedule", label: "Pickups & Drop-offs", icon: CarFront },
   { id: "payments", label: "Payments", icon: CreditCard },
+  { id: "payment_methods", label: "Payment Methods", icon: CreditCard },
+  { id: "admin_accounts", label: "Admin Accounts", icon: UserPlus },
 ];
 
 function isReserved(status: string) {
@@ -187,6 +204,7 @@ function isDatabaseSetupError(error: unknown) {
 export function AdminDashboard() {
   const supabase = useMemo(() => getSupabaseBrowserClient(), []);
   const [data, setData] = useState<AdminDashboardData>({ inventory: [], bookings: [] });
+  const [paymentMethods, setPaymentMethods] = useState<PaymentMethodSetting[]>([]);
   const [session, setSession] = useState<Session | null>(null);
   const [accessState, setAccessState] = useState<AccessState>("checking");
   const [accessError, setAccessError] = useState("");
@@ -223,6 +241,10 @@ export function AdminDashboard() {
   const [selectedBookingId, setSelectedBookingId] = useState<string | null>(null);
   const [showNewBooking, setShowNewBooking] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState("cash");
+  const [adminInviteEmail, setAdminInviteEmail] = useState("");
+  const [paymentMethodDrafts, setPaymentMethodDrafts] = useState<
+    Partial<Record<PaymentMethodKey, PaymentMethodDraft>>
+  >({});
 
   useEffect(
     () => () => {
@@ -235,15 +257,25 @@ export function AdminDashboard() {
 
   const loadData = useCallback(async () => {
     if (!supabase) throw new Error("Supabase is not configured.");
-    const [inventoryResult, bookingsResult] = await Promise.all([
+    const [inventoryResult, bookingsResult, paymentMethodsResult] = await Promise.all([
       supabase.from("gear_inventory").select("*").order("name"),
       supabase.from("bookings").select("*, booking_items(*)").order("created_at", {
         ascending: false,
       }),
+      supabase
+        .from("payment_method_settings")
+        .select(
+          "method, display_name, description, enabled, sort_order, bank_name, account_name, account_number, branch_name, swift_code, bank_instructions",
+        )
+        .order("sort_order"),
     ]);
     if (inventoryResult.error) throw inventoryResult.error;
     if (bookingsResult.error) throw bookingsResult.error;
-    return mapAdminDashboardData(inventoryResult.data, bookingsResult.data);
+    if (paymentMethodsResult.error) throw paymentMethodsResult.error;
+    return {
+      dashboard: mapAdminDashboardData(inventoryResult.data, bookingsResult.data),
+      paymentMethods: mapPaymentMethodSettings(paymentMethodsResult.data),
+    };
   }, [supabase]);
 
   useEffect(() => {
@@ -261,7 +293,12 @@ export function AdminDashboard() {
       setAccessError("");
       if (event === "PASSWORD_RECOVERY") setRecoveryMode(true);
       setAccessState(nextSession ? "checking_admin" : "sign_in");
-      if (!nextSession) setData({ inventory: [], bookings: [] });
+      if (!nextSession) {
+        setData({ inventory: [], bookings: [] });
+        setPaymentMethods([]);
+        setPaymentMethodDrafts({});
+        setAdminInviteEmail("");
+      }
     });
 
     void supabase.auth
@@ -311,7 +348,8 @@ export function AdminDashboard() {
       try {
         const nextData = await loadData();
         if (!active) return;
-        setData(nextData);
+        setData(nextData.dashboard);
+        setPaymentMethods(nextData.paymentMethods);
         setAccessState("ready");
       } catch (loadError) {
         if (!active) return;
@@ -423,13 +461,17 @@ export function AdminDashboard() {
     setSaving(true);
     try {
       await action();
-      setData(await loadData());
+      const currentData = await loadData();
+      setData(currentData.dashboard);
+      setPaymentMethods(currentData.paymentMethods);
       setNotice(successMessage);
       return true;
     } catch (error) {
       const message = errorText(error);
       try {
-        setData(await loadData());
+        const currentData = await loadData();
+        setData(currentData.dashboard);
+        setPaymentMethods(currentData.paymentMethods);
         setNotice(message);
       } catch (refreshError) {
         setNotice(`${message} Could not reload current records: ${errorText(refreshError)}`);
@@ -445,6 +487,47 @@ export function AdminDashboard() {
       ...current,
       [id]: { ...current[id], ...updates },
     }));
+  }
+
+  function stagePaymentMethodUpdate(method: PaymentMethodKey, updates: PaymentMethodDraft) {
+    setPaymentMethodDrafts((current) => ({
+      ...current,
+      [method]: { ...current[method], ...updates },
+    }));
+  }
+
+  async function savePaymentMethod(method: PaymentMethodKey) {
+    if (!supabase) return;
+    const setting = paymentMethods.find((item) => item.method === method);
+    const draft = paymentMethodDrafts[method];
+    if (!setting || !draft) return;
+
+    const saved = await runMutation(async () => {
+      const { error } = await supabase
+        .from("payment_method_settings")
+        .update({
+          display_name: draft.displayName ?? setting.displayName,
+          description: draft.description ?? setting.description,
+          enabled: draft.enabled ?? setting.enabled,
+          sort_order: draft.sortOrder ?? setting.sortOrder,
+          bank_name: draft.bankName ?? setting.bankName,
+          account_name: draft.accountName ?? setting.accountName,
+          account_number: draft.accountNumber ?? setting.accountNumber,
+          branch_name: draft.branchName ?? setting.branchName,
+          swift_code: draft.swiftCode ?? setting.swiftCode,
+          bank_instructions: draft.bankInstructions ?? setting.bankInstructions,
+        })
+        .eq("method", method);
+      if (error) throw error;
+    }, `${setting.displayName} checkout settings saved.`);
+
+    if (saved) {
+      setPaymentMethodDrafts((current) => {
+        const next = { ...current };
+        delete next[method];
+        return next;
+      });
+    }
   }
 
   function stageInventoryImage(id: string, file: File | undefined) {
@@ -600,6 +683,13 @@ export function AdminDashboard() {
       setNotice("Choose bookable gear from the inventory list.");
       return;
     }
+    const defaultPaymentMethod = paymentMethods.find(
+      (method) => method.enabled && method.method !== "paypal",
+    );
+    if (!defaultPaymentMethod) {
+      setNotice("Enable a handoff or bank-transfer option before creating a staff booking.");
+      return;
+    }
 
     setSaving(true);
     try {
@@ -610,7 +700,7 @@ export function AdminDashboard() {
           phone: "",
           dropoffMethod: "delivery",
           pickupMethod: "staff_pickup",
-          paymentMethod: "cash",
+          paymentMethod: defaultPaymentMethod.method,
           location,
           notes: "",
           items: [{ title: gear.name, quantity, dropoffDate: startDate, pickupDate: endDate }],
@@ -627,7 +717,9 @@ export function AdminDashboard() {
       setSelectedBookingId(bookingReference);
       setNotice("Booking request created. It is awaiting approval.");
       try {
-        setData(await loadData());
+        const currentData = await loadData();
+        setData(currentData.dashboard);
+        setPaymentMethods(currentData.paymentMethods);
       } catch (refreshError) {
         setNotice(
           `Booking request was saved, but current records could not be reloaded: ${errorText(refreshError)}`,
@@ -699,7 +791,7 @@ export function AdminDashboard() {
     void runMutation(async () => {
       const { error } = await supabase.rpc("admin_record_offline_payment", {
         p_booking_id: booking.databaseId,
-        p_method: paymentMethod,
+        p_method: booking.payment.preference === "bank_transfer" ? "bank_transfer" : paymentMethod,
         p_amount: amount,
       });
       if (error) throw error;
@@ -733,7 +825,8 @@ export function AdminDashboard() {
     const hasDrafts =
       Object.keys(inventoryDrafts).length > 0 ||
       Object.keys(inventoryImageDraftsRef.current).length > 0 ||
-      Object.keys(fulfillmentDrafts).length > 0;
+      Object.keys(fulfillmentDrafts).length > 0 ||
+      Object.keys(paymentMethodDrafts).length > 0;
     if (hasDrafts && !window.confirm("Discard unsaved changes and reload the latest records?")) {
       return;
     }
@@ -744,10 +837,13 @@ export function AdminDashboard() {
     setInventoryDrafts({});
     setInventoryImageDrafts({});
     setFulfillmentDrafts({});
+    setPaymentMethodDrafts({});
     setSaving(true);
     try {
-      setData(await loadData());
-      setNotice("Bookings and inventory are up to date.");
+      const currentData = await loadData();
+      setData(currentData.dashboard);
+      setPaymentMethods(currentData.paymentMethods);
+      setNotice("Bookings, inventory, and checkout settings are up to date.");
     } catch (error) {
       setNotice(`Could not refresh records: ${errorText(error)}`);
     } finally {
@@ -848,10 +944,268 @@ export function AdminDashboard() {
     }
     setSession(null);
     setData({ inventory: [], bookings: [] });
+    setPaymentMethods([]);
+    setPaymentMethodDrafts({});
+    setAdminInviteEmail("");
     setAccessState("sign_in");
   }
 
+  async function sendAdminInvitation(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!session?.access_token) {
+      setNotice("Your admin session could not be verified. Sign in again.");
+      return;
+    }
+
+    setSaving(true);
+    setNotice("");
+    try {
+      const result = await inviteAdditionalAdmin({
+        data: { email: adminInviteEmail, accessToken: session.access_token },
+      });
+      setAdminInviteEmail("");
+      setNotice(
+        `Invitation sent to ${result.email}. They must accept it and finish account setup before signing in.`,
+      );
+    } catch (error) {
+      setNotice(`Could not invite administrator: ${errorText(error)}`);
+    } finally {
+      setSaving(false);
+    }
+  }
+
   function viewContent() {
+    if (view === "admin_accounts") {
+      return (
+        <section className="admin-panel admin-team-settings">
+          <div className="admin-panel-heading">
+            <div>
+              <h2>Admin accounts</h2>
+              <p>Invite a trusted team member to manage bookings, inventory, and payments.</p>
+            </div>
+          </div>
+          <p className="admin-team-invite-description">
+            The invitee will receive a Supabase account invitation and set their own password. Admin
+            access is granted only after this request is verified server-side.
+          </p>
+          <form className="admin-team-invite-form" onSubmit={sendAdminInvitation}>
+            <label htmlFor="admin-invite-email">Administrator email address</label>
+            <input
+              id="admin-invite-email"
+              type="email"
+              autoComplete="email"
+              maxLength={254}
+              required
+              value={adminInviteEmail}
+              disabled={saving}
+              onChange={(event) => setAdminInviteEmail(event.target.value)}
+            />
+            <button className="admin-primary-action" type="submit" disabled={saving}>
+              <UserPlus size={16} />
+              {saving ? "Sending invitation…" : "Send admin invitation"}
+            </button>
+          </form>
+        </section>
+      );
+    }
+
+    if (view === "payment_methods") {
+      return (
+        <section className="admin-panel admin-payment-settings">
+          <div className="admin-panel-heading">
+            <div>
+              <h2>Payment methods</h2>
+              <p>Choose checkout options and edit the details shown to customers.</p>
+            </div>
+          </div>
+          <div className="admin-payment-method-list">
+            {paymentMethods.map((setting) => {
+              const edited = { ...setting, ...paymentMethodDrafts[setting.method] };
+              const hasDraft = !!paymentMethodDrafts[setting.method];
+              return (
+                <article className="admin-payment-method-card" key={setting.method}>
+                  <div className="admin-payment-method-heading">
+                    <strong>{setting.displayName}</strong>
+                    <label className="admin-payment-enabled">
+                      <input
+                        type="checkbox"
+                        checked={edited.enabled}
+                        disabled={saving}
+                        onChange={(event) =>
+                          stagePaymentMethodUpdate(setting.method, {
+                            enabled: event.target.checked,
+                          })
+                        }
+                      />
+                      Available at checkout
+                    </label>
+                  </div>
+                  <div className="admin-payment-method-fields">
+                    <label>
+                      Checkout name
+                      <input
+                        type="text"
+                        maxLength={60}
+                        value={edited.displayName}
+                        disabled={saving}
+                        onChange={(event) =>
+                          stagePaymentMethodUpdate(setting.method, {
+                            displayName: event.target.value,
+                          })
+                        }
+                      />
+                    </label>
+                    <label>
+                      Customer instructions
+                      <textarea
+                        maxLength={240}
+                        rows={2}
+                        value={edited.description}
+                        disabled={saving}
+                        onChange={(event) =>
+                          stagePaymentMethodUpdate(setting.method, {
+                            description: event.target.value,
+                          })
+                        }
+                      />
+                    </label>
+                    <label>
+                      Display order
+                      <input
+                        type="number"
+                        min="1"
+                        max="99"
+                        step="1"
+                        value={edited.sortOrder}
+                        disabled={saving}
+                        onChange={(event) =>
+                          stagePaymentMethodUpdate(setting.method, {
+                            sortOrder: Number(event.target.value),
+                          })
+                        }
+                      />
+                    </label>
+                  </div>
+                  {setting.method === "bank_transfer" && (
+                    <div className="admin-bank-details-fields">
+                      <h3>Bank transfer details</h3>
+                      <div className="admin-payment-method-fields">
+                        <label>
+                          Bank name
+                          <input
+                            type="text"
+                            maxLength={100}
+                            value={edited.bankName}
+                            disabled={saving}
+                            onChange={(event) =>
+                              stagePaymentMethodUpdate(setting.method, {
+                                bankName: event.target.value,
+                              })
+                            }
+                          />
+                        </label>
+                        <label>
+                          Account name
+                          <input
+                            type="text"
+                            maxLength={100}
+                            value={edited.accountName}
+                            disabled={saving}
+                            onChange={(event) =>
+                              stagePaymentMethodUpdate(setting.method, {
+                                accountName: event.target.value,
+                              })
+                            }
+                          />
+                        </label>
+                        <label>
+                          Account number
+                          <input
+                            type="text"
+                            maxLength={64}
+                            autoComplete="off"
+                            value={edited.accountNumber}
+                            disabled={saving}
+                            onChange={(event) =>
+                              stagePaymentMethodUpdate(setting.method, {
+                                accountNumber: event.target.value,
+                              })
+                            }
+                          />
+                        </label>
+                        <label>
+                          Branch (optional)
+                          <input
+                            type="text"
+                            maxLength={100}
+                            value={edited.branchName}
+                            disabled={saving}
+                            onChange={(event) =>
+                              stagePaymentMethodUpdate(setting.method, {
+                                branchName: event.target.value,
+                              })
+                            }
+                          />
+                        </label>
+                        <label>
+                          SWIFT / BIC (optional)
+                          <input
+                            type="text"
+                            maxLength={20}
+                            autoComplete="off"
+                            value={edited.swiftCode}
+                            disabled={saving}
+                            onChange={(event) =>
+                              stagePaymentMethodUpdate(setting.method, {
+                                swiftCode: event.target.value,
+                              })
+                            }
+                          />
+                        </label>
+                        <label>
+                          Additional transfer instructions (optional)
+                          <textarea
+                            maxLength={500}
+                            rows={2}
+                            value={edited.bankInstructions}
+                            disabled={saving}
+                            onChange={(event) =>
+                              stagePaymentMethodUpdate(setting.method, {
+                                bankInstructions: event.target.value,
+                              })
+                            }
+                          />
+                        </label>
+                      </div>
+                      <p>
+                        Bank transfer remains pending until staff verifies the payment and approves
+                        the booking.
+                      </p>
+                    </div>
+                  )}
+                  <div className="admin-payment-method-actions">
+                    {hasDraft && <span className="admin-unsaved-label">Unsaved changes</span>}
+                    <button
+                      className="admin-small-action"
+                      type="button"
+                      disabled={saving || !hasDraft}
+                      onClick={() => void savePaymentMethod(setting.method)}
+                    >
+                      <Save size={15} /> Save method
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+          <p className="admin-table-footnote">
+            PayPal transactions are verified by the payment provider. Bank transfers must be checked
+            by staff before a booking is approved.
+          </p>
+        </section>
+      );
+    }
+
     if (view === "inventory") {
       const today = currentCaymanDate();
       return (
@@ -1343,6 +1697,7 @@ export function AdminDashboard() {
             >
               <option value="cash">Cash</option>
               <option value="card_in_person">Card in person</option>
+              <option value="bank_transfer">Bank transfer</option>
             </select>
           </div>
           <div className="admin-table-tools">
@@ -1407,7 +1762,12 @@ export function AdminDashboard() {
                     <tr key={booking.id}>
                       <td>{booking.id}</td>
                       <td>{booking.customer.name}</td>
-                      <td>{booking.payment.method?.replaceAll("_", " ") ?? "Not selected"}</td>
+                      <td>
+                        {(booking.payment.method ?? booking.payment.preference).replaceAll(
+                          "_",
+                          " ",
+                        )}
+                      </td>
                       <td>
                         {quote === null ? (
                           <span className="admin-unpriced">Set gear rates</span>
@@ -1437,7 +1797,9 @@ export function AdminDashboard() {
                             disabled={saving}
                             onClick={() => recordOfflinePayment(booking)}
                           >
-                            Record payment
+                            {booking.payment.preference === "bank_transfer"
+                              ? "Verify transfer"
+                              : "Record payment"}
                           </button>
                         )}
                       </td>
@@ -1664,19 +2026,25 @@ export function AdminDashboard() {
                     </td>
                     <td>
                       <div className="admin-row-action">
-                        {booking.status === "pending_review" && (
-                          <button
-                            className="admin-small-action"
-                            type="button"
-                            disabled={saving}
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              confirmBooking(booking);
-                            }}
-                          >
-                            Approve
-                          </button>
-                        )}
+                        {booking.status === "pending_review" &&
+                          (booking.payment.preference === "bank_transfer" &&
+                          booking.payment.status !== "paid" ? (
+                            <span className="admin-bank-transfer-pending">
+                              Verify transfer first
+                            </span>
+                          ) : (
+                            <button
+                              className="admin-small-action"
+                              type="button"
+                              disabled={saving}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                confirmBooking(booking);
+                              }}
+                            >
+                              Approve
+                            </button>
+                          ))}
                         <button
                           className="admin-small-action"
                           type="button"
