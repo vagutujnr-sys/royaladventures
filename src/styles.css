@@ -772,8 +772,10 @@ h2 {
   grid-column: 1 / -1;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  padding: 0 14px 14px;
+  gap: 10px;
+  padding: 14px;
+  border-top: 1px solid color-mix(in oklch, var(--border) 70%, transparent);
+  background: color-mix(in oklch, var(--secondary) 68%, white);
 }
 .gear-item-dates label,
 .gear-details-grid label {
@@ -782,6 +784,43 @@ h2 {
   color: var(--navy);
   font-size: 13px;
   font-weight: 700;
+}
+.gear-item-dates .gear-date-field {
+  min-width: 0;
+  gap: 9px;
+  padding: 11px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--background);
+  box-shadow: 0 2px 7px color-mix(in oklch, var(--navy) 5%, transparent);
+}
+.gear-date-field-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--navy);
+  font-size: 12px;
+  font-weight: 750;
+}
+.gear-date-icon {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  place-items: center;
+  border: 1px solid color-mix(in oklch, var(--ocean) 20%, white);
+  border-radius: 9px;
+  background: color-mix(in oklch, var(--ocean) 8%, white);
+  color: var(--ocean);
+  transition:
+    color 160ms ease,
+    background-color 160ms ease,
+    border-color 160ms ease;
+}
+.gear-date-icon.is-complete {
+  border-color: color-mix(in oklch, #17834e 24%, white);
+  background: color-mix(in oklch, #17834e 10%, white);
+  color: #17834e;
 }
 .gear-item-dates input,
 .gear-details-grid input,
@@ -797,12 +836,23 @@ h2 {
   font: inherit;
   font-size: 14px;
 }
+.gear-item-dates input {
+  min-height: 44px;
+  padding: 9px 10px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 550;
+  color-scheme: light;
+}
 .gear-item-dates input:focus,
 .gear-details-grid input:focus,
 .gear-details-grid select:focus,
 .gear-details-grid textarea:focus {
   outline: 2px solid var(--ocean);
   outline-offset: 1px;
+}
+.gear-item-dates input:focus {
+  border-color: var(--ocean);
 }
 .gear-details-grid {
   display: grid;
@@ -1249,6 +1299,12 @@ h2 {
   font-size: 25px;
   font-weight: 600;
   line-height: 1.1;
+}
+.equipment-copy > p {
+  margin-top: 6px;
+  color: var(--light);
+  font-size: 12px;
+  line-height: 1.4;
 }
 .equipment-copy > span {
   color: var(--primary);

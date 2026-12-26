@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GearBookingView } from "@/components/gear-booking-view";
 import type { GearItem } from "@/lib/site-content";
@@ -153,6 +153,32 @@ function completeBookingCheckout() {
 }
 
 describe("Gear booking flow", () => {
+  it("shows concise date labels and marks each selected date complete", () => {
+    render(<GearBookingView />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Add Kayak Rentals to booking" }));
+
+    const dropoffInput = screen.getByLabelText("Kayak Rentals drop-off date");
+    const card = dropoffInput.closest<HTMLElement>(".gear-booking-card");
+    if (!card) throw new Error("The selected gear card was not rendered.");
+    const dateIcons = card.querySelectorAll(".gear-date-icon");
+
+    expect(within(card).getByText("Drop-off date")).toBeInTheDocument();
+    expect(within(card).getByText("Pick-up date")).toBeInTheDocument();
+    expect(dateIcons).toHaveLength(2);
+    expect(dateIcons[0]).not.toHaveClass("is-complete");
+    expect(dateIcons[1]).not.toHaveClass("is-complete");
+
+    fireEvent.change(dropoffInput, { target: { value: dateAfter(1) } });
+    expect(dateIcons[0]).toHaveClass("is-complete");
+    expect(dateIcons[1]).not.toHaveClass("is-complete");
+
+    fireEvent.change(screen.getByLabelText("Kayak Rentals pick-up date"), {
+      target: { value: dateAfter(2) },
+    });
+    expect(dateIcons[1]).toHaveClass("is-complete");
+  });
+
   it("requires dates per selected item and keeps each item's dates separate", () => {
     render(<GearBookingView />);
 

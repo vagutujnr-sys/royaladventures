@@ -53,7 +53,7 @@ function HomePage() {
             <p>{currentSlide.description}</p>
           </div>
           <div className="hero-actions">
-            <a className="button button-primary" href="/contact"><Bike size={18} /> Book Gear</a>
+            <a className="button button-primary" href="/rental-gear"><Bike size={18} /> Book Gear</a>
             <a className="button button-light-outline" href="/rental-gear">Browse Rentals</a>
           </div>
         </div>

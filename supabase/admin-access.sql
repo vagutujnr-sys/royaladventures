@@ -3,7 +3,7 @@
 -- Replace the email below with the intended administrator before running.
 do $$
 declare
-  v_admin_email text := 'replace-with-admin-email@example.com';
+  v_admin_email text := 'vagutujnr@gmail.com';
   v_user_id uuid;
 begin
   select id into v_user_id

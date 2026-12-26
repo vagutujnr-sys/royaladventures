@@ -1,5 +1,14 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, ArrowRight, Check, Minus, Plus, Trash2 } from "lucide-react";
+import {
+  ArrowDownToLine,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUpFromLine,
+  Check,
+  Minus,
+  Plus,
+  Trash2,
+} from "lucide-react";
 import { AccountLoginDialog, type AccountAccessMode } from "@/components/account-login-dialog";
 import { usePublicGear } from "@/hooks/use-public-gear";
 import { usePaymentMethods } from "@/hooks/use-payment-methods";
@@ -574,10 +583,19 @@ export function GearBookingView() {
                       </div>
                       {selection && (
                         <div className="gear-item-dates">
-                          <label>
-                            {item.title} drop-off date
+                          <label className="gear-date-field">
+                            <span className="gear-date-field-heading">
+                              <span
+                                className={`gear-date-icon${selection.dropoffDate ? " is-complete" : ""}`}
+                                aria-hidden="true"
+                              >
+                                <ArrowDownToLine size={17} />
+                              </span>
+                              <span>Drop-off date</span>
+                            </span>
                             <input
                               type="date"
+                              aria-label={`${item.title} drop-off date`}
                               min={today}
                               required
                               value={selection.dropoffDate}
@@ -588,10 +606,19 @@ export function GearBookingView() {
                               }
                             />
                           </label>
-                          <label>
-                            {item.title} pick-up date
+                          <label className="gear-date-field">
+                            <span className="gear-date-field-heading">
+                              <span
+                                className={`gear-date-icon${selection.pickupDate ? " is-complete" : ""}`}
+                                aria-hidden="true"
+                              >
+                                <ArrowUpFromLine size={17} />
+                              </span>
+                              <span>Pick-up date</span>
+                            </span>
                             <input
                               type="date"
+                              aria-label={`${item.title} pick-up date`}
                               min={selection.dropoffDate || today}
                               required
                               value={selection.pickupDate}
