@@ -284,7 +284,7 @@ describe("Gear booking flow", () => {
       "RA-12345678 was submitted. It is not confirmed until staff approval or verified payment.",
     );
     expect(bookingEmailFetchMock).toHaveBeenCalledWith(
-      "https://royaladventures.codemathphp.co.za/api",
+      "https://royaladventures.codemathphp.co.za/api.php",
       expect.objectContaining({
         method: "POST",
         headers: { "Content-Type": "text/plain;charset=UTF-8" },

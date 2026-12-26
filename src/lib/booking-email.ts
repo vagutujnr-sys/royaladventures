@@ -1,4 +1,4 @@
-const DEFAULT_BOOKING_EMAIL_API_URL = "https://royaladventures.codemathphp.co.za/api";
+const DEFAULT_BOOKING_EMAIL_API_URL = "https://royaladventures.codemathphp.co.za/api.php";
 
 export async function sendBookingEmail(payload: Record<string, unknown>): Promise<boolean> {
   const endpoint =

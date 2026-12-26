@@ -43,11 +43,10 @@ Daily USD rates are seeded for local development: chairs $15, umbrellas $20, bik
 
 ## Booking email API
 
-After a booking request is stored, checkout sends a best-effort notification to the email endpoint. A notification failure does not undo the saved request or stop PayPal checkout; the customer is told to contact the team if the email could not be delivered. Set `VITE_BOOKING_EMAIL_API_URL` in the deployment environment to override the default endpoint. The browser sends JSON as `text/plain` to avoid a cross-origin `OPTIONS` preflight; `emailer/api.php` accepts both `application/json` and `text/plain`.
+After a booking request is stored, checkout sends a best-effort notification to `https://royaladventures.codemathphp.co.za/api.php`. The endpoint sends multipart plain-text and branded HTML emails, with the company logo and booking details, to the customer and `adventures@royaladventurescayman.com`. A notification failure does not undo the saved request or stop PayPal checkout; the customer is told to contact the team if the email could not be delivered. Set `VITE_BOOKING_EMAIL_API_URL` in the deployment environment to override the endpoint. The browser sends JSON as `text/plain` to avoid a cross-origin `OPTIONS` preflight; `emailer/api.php` accepts both `application/json` and `text/plain`.
 
-The email endpoint does not store or confirm reservations or process payments. Configure on the PHP host:
+The email endpoint does not store or confirm reservations or process payments. The operations recipient is fixed in `emailer/api.php`. Configure on the PHP host:
 
-- `ROYAL_ADVENTURES_EMAIL_TO` with the business inbox that should receive booking requests.
 - `ROYAL_ADVENTURES_EMAIL_FROM` with a sender address authorized by the mail host (defaults to `no-reply@royaladventurescayman.com`).
 - `ROYAL_ADVENTURES_ALLOWED_ORIGINS` with comma-separated website origins when they differ from the production defaults. Include `http://localhost:8080` for local browser testing.
 

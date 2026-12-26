@@ -4,6 +4,9 @@ declare(strict_types=1);
 const MAX_REQUEST_BYTES = 20000;
 const RATE_LIMIT_REQUESTS = 5;
 const RATE_LIMIT_WINDOW_SECONDS = 600;
+const OPERATIONS_EMAIL = 'adventures@royaladventurescayman.com';
+const COMPANY_LOGO_URL = 'https://www.royaladventurescayman.com/assets/logo-aClRMhJc.png';
+const COMPANY_WEBSITE_URL = 'https://www.royaladventurescayman.com';
 
 function respond(int $status, array $payload): void
 {
@@ -118,44 +121,106 @@ function isValidIsoTimestamp($value): bool
     }
 }
 
+function escapeHtml(string $value): string
+{
+    return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+}
+
+function buildHtmlEmail(string $heading, string $intro, array $details, string $footer): string
+{
+    $rows = '';
+    foreach ($details as $label => $value) {
+        $rows .= '<tr>'
+            . '<th scope="row" align="left" style="padding:12px 14px;border-bottom:1px solid #e5e7eb;color:#16324f;font-size:14px;vertical-align:top;">'
+            . escapeHtml((string)$label)
+            . '</th>'
+            . '<td style="padding:12px 14px;border-bottom:1px solid #e5e7eb;color:#374151;font-size:14px;line-height:1.5;vertical-align:top;word-break:break-word;">'
+            . nl2br(escapeHtml((string)$value), false)
+            . '</td>'
+            . '</tr>';
+    }
+
+    return '<!doctype html>'
+        . '<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">'
+        . '<title>' . escapeHtml($heading) . '</title></head>'
+        . '<body style="margin:0;padding:24px 12px;background-color:#f3f6f8;font-family:Arial,Helvetica,sans-serif;">'
+        . '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;">'
+        . '<tr><td align="center">'
+        . '<table role="presentation" width="600" cellspacing="0" cellpadding="0" style="width:100%;max-width:600px;border-collapse:collapse;background:#ffffff;border-radius:12px;overflow:hidden;">'
+        . '<tr><td align="center" style="padding:24px;background:#0b2942;">'
+        . '<a href="' . COMPANY_WEBSITE_URL . '" style="text-decoration:none;">'
+        . '<img src="' . COMPANY_LOGO_URL . '" width="184" alt="Royal Adventures Cayman" style="display:block;width:184px;max-width:100%;height:auto;border:0;">'
+        . '</a></td></tr>'
+        . '<tr><td style="padding:28px 24px 12px;">'
+        . '<h1 style="margin:0 0 12px;color:#0b2942;font-size:24px;line-height:1.25;">'
+        . escapeHtml($heading)
+        . '</h1><p style="margin:0;color:#374151;font-size:15px;line-height:1.6;">'
+        . escapeHtml($intro)
+        . '</p></td></tr>'
+        . '<tr><td style="padding:12px 24px 20px;">'
+        . '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;border:1px solid #e5e7eb;">'
+        . $rows
+        . '</table></td></tr>'
+        . '<tr><td style="padding:0 24px 24px;color:#374151;font-size:14px;line-height:1.6;">'
+        . '<p style="margin:0 0 16px;">' . escapeHtml($footer) . '</p>'
+        . '<a href="' . COMPANY_WEBSITE_URL . '" style="color:#087e8b;font-weight:bold;text-decoration:none;">Visit Royal Adventures Cayman</a>'
+        . '</td></tr>'
+        . '<tr><td align="center" style="padding:16px;background:#f3f6f8;color:#6b7280;font-size:12px;">Royal Adventures Cayman</td></tr>'
+        . '</table></td></tr></table></body></html>';
+}
+
 function sendEmail(
     string $recipient,
     string $sender,
     string $subject,
-    string $body,
+    string $textBody,
+    string $htmlBody,
     string $replyTo,
 ): bool {
+    $boundary = 'ra_alt_' . bin2hex(random_bytes(16));
     $headers = [
         'From: Royal Adventures Cayman <' . $sender . '>',
         'Reply-To: ' . $replyTo,
-        'Content-Type: text/plain; charset=UTF-8',
+        'MIME-Version: 1.0',
+        'Content-Type: multipart/alternative; boundary="' . $boundary . '"',
         'X-Mailer: Royal Adventures Cayman Email API',
     ];
+    $body = '--' . $boundary . "\r\n"
+        . "Content-Type: text/plain; charset=UTF-8\r\n"
+        . "Content-Transfer-Encoding: 8bit\r\n\r\n"
+        . $textBody . "\r\n"
+        . '--' . $boundary . "\r\n"
+        . "Content-Type: text/html; charset=UTF-8\r\n"
+        . "Content-Transfer-Encoding: 8bit\r\n\r\n"
+        . $htmlBody . "\r\n"
+        . '--' . $boundary . "--\r\n";
 
     return mail($recipient, $subject, $body, implode("\r\n", $headers));
 }
 
 function sendToCustomerAndOperations(
     string $customerEmail,
-    string $operationsEmail,
     string $sender,
-    string $subject,
-    string $operationsBody,
-    string $customerBody,
+    string $operationsText,
+    string $customerText,
+    string $operationsHtml,
+    string $customerHtml,
 ): bool {
     $operationsSent = sendEmail(
-        $operationsEmail,
+        OPERATIONS_EMAIL,
         $sender,
-        $subject,
-        $operationsBody,
+        'New gear booking request',
+        $operationsText,
+        $operationsHtml,
         $customerEmail,
     );
     $customerSent = sendEmail(
         $customerEmail,
         $sender,
-        $subject,
-        $customerBody,
-        $sender,
+        'We received your gear booking request',
+        $customerText,
+        $customerHtml,
+        OPERATIONS_EMAIL,
     );
 
     return $operationsSent && $customerSent;
@@ -324,10 +389,9 @@ if ($paymentMethod === 'bank_transfer') {
     }
 }
 
-$recipient = getenv('ROYAL_ADVENTURES_EMAIL_TO') ?: '';
 $sender = getenv('ROYAL_ADVENTURES_EMAIL_FROM') ?: 'no-reply@royaladventurescayman.com';
-if (!filter_var($recipient, FILTER_VALIDATE_EMAIL) || !filter_var($sender, FILTER_VALIDATE_EMAIL)) {
-    error_log('Royal Adventures email API: recipient or sender email is not configured.');
+if (!filter_var(OPERATIONS_EMAIL, FILTER_VALIDATE_EMAIL) || !filter_var($sender, FILTER_VALIDATE_EMAIL)) {
+    error_log('Royal Adventures email API: operations recipient or sender email is invalid.');
     respond(503, ['ok' => false, 'error' => 'The email service is not configured.']);
 }
 if (!function_exists('mail')) {
@@ -350,24 +414,10 @@ $paymentLabels = [
     'bank_transfer' => 'Bank transfer',
 ];
 
-$lines = [
-    'New gear booking request',
-    '',
-    'Booking reference: ' . ($bookingReference !== '' ? $bookingReference : 'Not available'),
-    'Customer: ' . $name,
-    'Email: ' . $email,
-    'Mobile: ' . ($phone !== '' ? $phone : 'Not provided'),
-    'Gear drop-off: ' . $dropoffLabels[$dropoffMethod],
-    'Gear return: ' . $pickupLabels[$pickupMethod],
-    'Address / location: ' . ($location !== '' ? $location : 'Not provided'),
-    'Payment preference: ' . $paymentLabels[$paymentMethod],
-    '',
-    'Requested gear:',
-];
-
+$gearLines = [];
 foreach ($cleanItems as $item) {
-    $lines[] = sprintf(
-        '- %s × %d | Drop-off: %s | Pick-up: %s',
+    $gearLines[] = sprintf(
+        '%s x %d | Drop-off: %s | Pick-up: %s',
         $item['title'],
         $item['quantity'],
         $item['dropoffDate'],
@@ -375,67 +425,76 @@ foreach ($cleanItems as $item) {
     );
 }
 
-$lines[] = '';
-$lines[] = 'Customer notes:';
-$lines[] = $notes !== '' ? $notes : 'None';
-$lines[] = '';
-$lines[] = 'This is a request only; it is not a confirmed reservation or payment.';
-
-$headers = [
-    'From: Royal Adventures Cayman <' . $sender . '>',
-    'Reply-To: ' . $email,
-    'Content-Type: text/plain; charset=UTF-8',
-    'X-Mailer: Royal Adventures Cayman Email API',
+$details = [
+    'Booking reference' => $bookingReference !== '' ? $bookingReference : 'Not available',
+    'Customer' => $name,
+    'Email' => $email,
+    'Mobile' => $phone !== '' ? $phone : 'Not provided',
+    'Gear drop-off' => $dropoffLabels[$dropoffMethod],
+    'Gear return' => $pickupLabels[$pickupMethod],
+    'Address / location' => $location !== '' ? $location : 'Not provided',
+    'Payment preference' => $paymentLabels[$paymentMethod],
+    'Requested gear' => implode("\n", $gearLines),
+    'Customer notes' => $notes !== '' ? $notes : 'None',
 ];
 
-$subject = 'New gear booking request';
-$operationsBody = implode("\r\n", $lines);
-$emailSent = false;
 if ($paymentDetails !== null) {
-    $customerLines = [
-        'Thank you for submitting your gear booking request.',
-        '',
-        'Booking reference: ' . $bookingReference,
-        '',
-        'Bank transfer details:',
+    $transferLines = [
         'Bank: ' . $paymentDetails['bankName'],
         'Account name: ' . $paymentDetails['accountName'],
         'Account number: ' . $paymentDetails['accountNumber'],
     ];
     if ($paymentDetails['branchName'] !== '') {
-        $customerLines[] = 'Branch: ' . $paymentDetails['branchName'];
+        $transferLines[] = 'Branch: ' . $paymentDetails['branchName'];
     }
     if ($paymentDetails['swiftCode'] !== '') {
-        $customerLines[] = 'SWIFT / BIC: ' . $paymentDetails['swiftCode'];
+        $transferLines[] = 'SWIFT / BIC: ' . $paymentDetails['swiftCode'];
     }
-    $customerLines[] = 'Transfer reference: ' . $bookingReference;
+    $transferLines[] = 'Transfer reference: ' . $bookingReference;
     if ($paymentDetails['instructions'] !== '') {
-        $customerLines[] = '';
-        $customerLines[] = 'Additional instructions:';
-        $customerLines[] = $paymentDetails['instructions'];
+        $transferLines[] = 'Additional instructions: ' . $paymentDetails['instructions'];
     }
-    $customerLines[] = '';
-    $customerLines[] = 'Your booking is not confirmed until the team verifies the transfer and approves the request.';
-    $emailSent = sendToCustomerAndOperations(
-        $email,
-        $recipient,
-        $sender,
-        $subject,
-        $operationsBody,
-        implode("\r\n", $customerLines),
-    );
-} else {
-    $emailSent = mail($recipient, $subject, $operationsBody, implode("\r\n", $headers));
+    $details['Bank transfer details'] = implode("\n", $transferLines);
 }
 
+$detailsText = '';
+foreach ($details as $label => $value) {
+    $detailsText .= $label . ":\r\n" . $value . "\r\n\r\n";
+}
+$operationsText = "A new gear booking request was submitted.\r\n\r\n"
+    . $detailsText
+    . "This is a request only; it is not a confirmed reservation or payment.";
+$customerText = 'Hi ' . $name . ",\r\n\r\n"
+    . "We received your gear booking request. Our team will review it and follow up.\r\n\r\n"
+    . $detailsText
+    . "Your request is not confirmed until staff approval or verified payment.";
+$operationsHtml = buildHtmlEmail(
+    'New gear booking request',
+    'A new request has been submitted through the Royal Adventures Cayman website.',
+    $details,
+    'This is a request only; it is not a confirmed reservation or payment.',
+);
+$customerHtml = buildHtmlEmail(
+    'We received your booking request',
+    'Hi ' . $name . ', our team will review your request and follow up with you.',
+    $details,
+    'Your request is not confirmed until staff approval or verified payment.',
+);
+$emailSent = sendToCustomerAndOperations(
+    $email,
+    $sender,
+    $operationsText,
+    $customerText,
+    $operationsHtml,
+    $customerHtml,
+);
+
 if (!$emailSent) {
-    error_log('Royal Adventures email API: PHP mail() did not accept a booking request.');
+    error_log('Royal Adventures email API: PHP mail() did not accept a notification for each recipient.');
     respond(502, ['ok' => false, 'error' => 'The request could not be sent. Please try again later.']);
 }
 
 respond(200, [
     'ok' => true,
-    'message' => $paymentDetails !== null
-        ? 'Booking request and bank transfer details were emailed. The booking is not confirmed.'
-        : 'Your request was submitted for email delivery. This is not a confirmed reservation.',
+    'message' => 'Booking request notifications were submitted for the customer and team. The booking is not confirmed.',
 ]);
