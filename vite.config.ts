@@ -19,6 +19,7 @@ export default defineConfig(({ command, mode }) => {
     process.env["PAYPAL_CLIENT_SECRET"] ||= adminEnv["PAYPAL_CLIENT_SECRET"] || "";
     process.env["PAYPAL_ENVIRONMENT"] ||= adminEnv["PAYPAL_ENVIRONMENT"] || "";
     process.env["PUBLIC_SITE_URL"] ||= adminEnv["PUBLIC_SITE_URL"] || "";
+    process.env["RESEND_API_KEY"] ||= adminEnv["RESEND_API_KEY"] || "";
   }
 
   return {

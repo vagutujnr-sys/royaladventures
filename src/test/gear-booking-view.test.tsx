@@ -9,7 +9,7 @@ const {
   usePublicGearMock,
   createPaypalOrderMock,
   capturePaypalOrderMock,
-  bookingEmailFetchMock,
+  sendBookingEmailMock,
   usePaymentMethodsMock,
 } = vi.hoisted(() => ({
   getSupabaseBrowserClientMock: vi.fn(),
@@ -17,7 +17,7 @@ const {
   usePublicGearMock: vi.fn(),
   createPaypalOrderMock: vi.fn(),
   capturePaypalOrderMock: vi.fn(),
-  bookingEmailFetchMock: vi.fn(),
+  sendBookingEmailMock: vi.fn(),
   usePaymentMethodsMock: vi.fn(),
 }));
 
@@ -30,6 +30,7 @@ vi.mock("@/lib/paypal-checkout", () => ({
   createPaypalOrder: createPaypalOrderMock,
   capturePaypalOrder: capturePaypalOrderMock,
 }));
+vi.mock("@/lib/booking-email", () => ({ sendBookingEmail: sendBookingEmailMock }));
 
 afterEach(() => {
   cleanup();
@@ -103,11 +104,7 @@ const paymentMethods = [
 ];
 
 beforeEach(() => {
-  bookingEmailFetchMock.mockResolvedValue({
-    ok: true,
-    json: async () => ({ ok: true }),
-  });
-  vi.stubGlobal("fetch", bookingEmailFetchMock);
+  sendBookingEmailMock.mockResolvedValue(true);
   usePublicGearMock.mockReturnValue({
     items,
     isLoading: false,
@@ -283,20 +280,13 @@ describe("Gear booking flow", () => {
     expect(await screen.findByRole("status")).toHaveTextContent(
       "RA-12345678 was submitted. It is not confirmed until staff approval or verified payment.",
     );
-    expect(bookingEmailFetchMock).toHaveBeenCalledWith(
-      "https://royaladventures.codemathphp.co.za/api.php",
-      expect.objectContaining({
-        method: "POST",
-        headers: { "Content-Type": "text/plain;charset=UTF-8" },
-      }),
-    );
+    expect(sendBookingEmailMock).toHaveBeenCalledWith({
+      data: { bookingReference: "RA-12345678" },
+    });
   });
 
   it("keeps a saved booking when the email notification fails and tells the customer", async () => {
-    bookingEmailFetchMock.mockResolvedValue({
-      ok: false,
-      json: async () => ({ ok: false, error: "Email service unavailable." }),
-    });
+    sendBookingEmailMock.mockResolvedValue(false);
     createBookingRequestMock.mockResolvedValue({
       data: [{ booking_reference: "RA-EMAIL-FAIL" }],
       error: null,
@@ -364,21 +354,9 @@ describe("Gear booking flow", () => {
         }),
       );
     });
-    expect(bookingEmailFetchMock).toHaveBeenCalledOnce();
-    const emailCall = bookingEmailFetchMock.mock.calls[0];
-    if (!emailCall) throw new Error("The bank transfer email request was not sent.");
-    const emailRequest = emailCall[1] as RequestInit;
-    expect(JSON.parse(String(emailRequest.body))).toEqual(
-      expect.objectContaining({
-        bookingReference: "RA-BANK1234",
-        paymentMethod: "bank_transfer",
-        paymentDetails: expect.objectContaining({
-          bankName: "Island Bank",
-          accountNumber: "123456789",
-          swiftCode: "ISLDCYKY",
-        }),
-      }),
-    );
+    expect(sendBookingEmailMock).toHaveBeenCalledWith({
+      data: { bookingReference: "RA-BANK1234" },
+    });
     expect(await screen.findByRole("status")).toHaveTextContent(
       "Bank transfer details have been emailed to you. Staff will verify payment before approving the booking.",
     );
@@ -386,10 +364,7 @@ describe("Gear booking flow", () => {
   });
 
   it("continues PayPal checkout when the booking email notification fails", async () => {
-    bookingEmailFetchMock.mockResolvedValue({
-      ok: false,
-      json: async () => ({ ok: false, error: "Email service unavailable." }),
-    });
+    sendBookingEmailMock.mockResolvedValue(false);
     createBookingRequestMock.mockResolvedValue({
       data: [
         {
@@ -445,7 +420,7 @@ describe("Gear booking flow", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "The booking service is not configured. Booking requests cannot be submitted.",
     );
-    expect(bookingEmailFetchMock).not.toHaveBeenCalled();
+    expect(sendBookingEmailMock).not.toHaveBeenCalled();
     expect(createBookingRequestMock).not.toHaveBeenCalled();
   });
 

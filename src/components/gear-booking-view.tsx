@@ -354,23 +354,6 @@ export function GearBookingView() {
         return;
       }
       const booking = Array.isArray(data) ? data[0] : null;
-      const emailPayload = {
-        ...payload,
-        bookingReference:
-          typeof booking?.booking_reference === "string" ? booking.booking_reference : "",
-        ...(paymentMethod === "bank_transfer"
-          ? {
-              paymentDetails: {
-                bankName: selectedPaymentMethod.bankName,
-                accountName: selectedPaymentMethod.accountName,
-                accountNumber: selectedPaymentMethod.accountNumber,
-                branchName: selectedPaymentMethod.branchName,
-                swiftCode: selectedPaymentMethod.swiftCode,
-                instructions: selectedPaymentMethod.bankInstructions,
-              },
-            }
-          : {}),
-      };
       if (paymentMethod === "paypal") {
         const reference = booking?.booking_reference;
         const checkoutToken = booking?.paypal_checkout_token;
@@ -379,7 +362,7 @@ export function GearBookingView() {
           return;
         }
         paypalBookingReference = reference;
-        if (!(await sendBookingEmail(emailPayload))) {
+        if (!(await sendBookingEmail({ data: { bookingReference: reference } }))) {
           window.sessionStorage.setItem(bookingEmailWarningKey(reference), bookingEmailWarning);
         }
         setPaypalRetry({ bookingReference: reference, checkoutToken });
@@ -390,7 +373,11 @@ export function GearBookingView() {
         window.location.assign(checkout.approvalUrl);
         return;
       }
-      const emailSent = await sendBookingEmail(emailPayload);
+      const bookingReference =
+        typeof booking?.booking_reference === "string" ? booking.booking_reference : null;
+      const emailSent = bookingReference
+        ? await sendBookingEmail({ data: { bookingReference } })
+        : false;
       setNotice(
         `${
           booking?.booking_reference
