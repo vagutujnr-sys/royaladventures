@@ -8,12 +8,19 @@ const checkoutSchema = z.object({
 });
 
 function getPaypalConfig() {
-  const clientId = process.env["PAYPAL_CLIENT_ID"];
-  const clientSecret = process.env["PAYPAL_CLIENT_SECRET"];
-  const siteUrl = process.env["PUBLIC_SITE_URL"];
+  const clientId = process.env["PAYPAL_CLIENT_ID"]?.trim();
+  const clientSecret = process.env["PAYPAL_CLIENT_SECRET"]?.trim();
+  const siteUrl = process.env["PUBLIC_SITE_URL"]?.trim();
   const environment = process.env["PAYPAL_ENVIRONMENT"] || "sandbox";
   if (!clientId || !clientSecret || !siteUrl) {
-    throw new Error("Online payment is not available right now. Please choose another method.");
+    const missingSettings = [
+      ...(!clientId ? ["PAYPAL_CLIENT_ID"] : []),
+      ...(!clientSecret ? ["PAYPAL_CLIENT_SECRET"] : []),
+      ...(!siteUrl ? ["PUBLIC_SITE_URL"] : []),
+    ];
+    throw new Error(
+      `PayPal checkout is not configured on the server. Missing: ${missingSettings.join(", ")}.`,
+    );
   }
   if (environment !== "sandbox" && environment !== "live") {
     throw new Error("The online payment service is not configured correctly.");

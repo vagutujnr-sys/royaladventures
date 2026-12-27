@@ -64,18 +64,19 @@ const bankDetails = {
   bank_instructions: "Use your booking number as the reference.",
 };
 
-const resendFetchMock = vi.fn();
+const mailerFetchMock = vi.fn();
 let bookingRecord: typeof booking;
 
 beforeEach(() => {
   bookingRecord = structuredClone(booking);
-  vi.stubEnv("RESEND_API_KEY", "re_test_key");
+  vi.stubEnv("PHP_MAILER_URL", "https://royaladventures.codemathphp.co.za/emailer/api.php");
+  vi.stubEnv("PHP_MAILER_TOKEN", "test-shared-token");
   vi.stubEnv("SUPABASE_URL", "https://project.supabase.co");
   vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service-role-key");
   vi.stubGlobal(
     "fetch",
-    resendFetchMock.mockImplementation(
-      async () => new Response(JSON.stringify({ id: "email-id" }), { status: 200 }),
+    mailerFetchMock.mockImplementation(
+      async () => new Response(JSON.stringify({ ok: true }), { status: 200 }),
     ),
   );
 
@@ -105,26 +106,31 @@ afterEach(() => {
 });
 
 describe("sendBookingEmail", () => {
-  it("sends trusted booking and bank details through Resend with idempotency keys", async () => {
+  it("sends trusted booking and bank details through the authenticated PHP mailer", async () => {
     const sent = await sendBookingEmail({ data: { bookingReference: "RA-A1B2C3D4" } });
 
     expect(sent).toBe(true);
-    expect(resendFetchMock).toHaveBeenCalledTimes(2);
-    const requests = resendFetchMock.mock.calls.map(([, init]) => {
+    expect(mailerFetchMock).toHaveBeenCalledTimes(2);
+    const requests = mailerFetchMock.mock.calls.map(([url, init]) => {
       const request = init as RequestInit;
       return {
+        url,
         headers: request.headers as Record<string, string>,
         body: JSON.parse(String(request.body)) as Record<string, unknown>,
       };
     });
 
-    expect(requests.map(({ headers }) => headers["Idempotency-Key"]).sort()).toEqual([
-      "booking_request/RA-A1B2C3D4/customer",
-      "booking_request/RA-A1B2C3D4/operations",
+    expect(requests.map(({ url }) => url)).toEqual([
+      "https://royaladventures.codemathphp.co.za/emailer/api.php",
+      "https://royaladventures.codemathphp.co.za/emailer/api.php",
+    ]);
+    expect(requests.map(({ headers }) => headers.Authorization)).toEqual([
+      "Bearer test-shared-token",
+      "Bearer test-shared-token",
     ]);
     expect(requests.map(({ body }) => body["to"])).toEqual([
-      ["adventures@royaladventurescayman.com"],
-      ["customer@example.com"],
+      "adventures@royaladventurescayman.com",
+      "customer@example.com",
     ]);
     expect(requests[0]?.body["html"]).toContain("Island Bank");
     expect(requests[0]?.body["html"]).toContain("&lt;script&gt;");
@@ -169,8 +175,8 @@ describe("sendBookingEmail", () => {
       }),
     ).toBe(true);
 
-    expect(resendFetchMock).toHaveBeenCalledTimes(6);
-    const bodies = resendFetchMock.mock.calls.map(([, init]) => {
+    expect(mailerFetchMock).toHaveBeenCalledTimes(6);
+    const bodies = mailerFetchMock.mock.calls.map(([, init]) => {
       const request = init as RequestInit;
       return JSON.parse(String(request.body)) as Record<string, unknown>;
     });
@@ -181,10 +187,12 @@ describe("sendBookingEmail", () => {
     expect(bodies[5]?.["subject"]).toBe("Your booking was cancelled");
   });
 
-  it("reports Resend rejections as a failed best-effort notification", async () => {
-    resendFetchMock.mockImplementation(
+  it("reports PHP mailer rejections as a failed best-effort notification", async () => {
+    mailerFetchMock.mockImplementation(
       async () =>
-        new Response(JSON.stringify({ message: "Domain is not verified" }), { status: 422 }),
+        new Response(JSON.stringify({ error: "PHP mail() could not queue the email." }), {
+          status: 502,
+        }),
     );
     vi.spyOn(console, "error").mockImplementation(() => {});
 

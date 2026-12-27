@@ -1,9 +1,7 @@
 import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
 import { z } from "zod";
 
-const RESEND_API_URL = "https://api.resend.com/emails";
 const OPERATIONS_EMAIL = "adventures@royaladventurescayman.com";
-const SENDER_EMAIL = "Royal Adventures Cayman <adventures@royaladventurescayman.com>";
 const bookingReferenceSchema = z.string().regex(/^RA-[A-F0-9]{8}$/);
 const notificationEventSchema = z.enum([
   "booking_request",
@@ -86,8 +84,7 @@ function buildHtmlEmail(heading: string, intro: string, details: EmailDetails, f
   return `<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>${escapeHtml(heading)}</title></head><body style="margin:0;padding:24px 12px;background-color:#f3f6f8;font-family:Arial,Helvetica,sans-serif;"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;"><tr><td align="center"><table role="presentation" width="600" cellspacing="0" cellpadding="0" style="width:100%;max-width:600px;border-collapse:collapse;background:#ffffff;border-radius:12px;overflow:hidden;"><tr><td align="center" style="padding:24px;background:#0b2942;"><a href="https://royaladventurescayman.com" style="color:#ffffff;font-size:18px;font-weight:bold;text-decoration:none;">Royal Adventures Cayman</a></td></tr><tr><td style="padding:28px 24px 12px;"><h1 style="margin:0 0 12px;color:#0b2942;font-size:24px;line-height:1.25;">${escapeHtml(heading)}</h1><p style="margin:0;color:#374151;font-size:15px;line-height:1.6;">${escapeHtml(intro)}</p></td></tr><tr><td style="padding:12px 24px 20px;"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;border:1px solid #e5e7eb;">${rows}</table></td></tr><tr><td style="padding:0 24px 24px;color:#374151;font-size:14px;line-height:1.6;"><p style="margin:0 0 16px;">${escapeHtml(footer)}</p><a href="https://royaladventurescayman.com" style="color:#087e8b;font-weight:bold;text-decoration:none;">Visit Royal Adventures Cayman</a></td></tr><tr><td align="center" style="padding:16px;background:#f3f6f8;color:#6b7280;font-size:12px;">Royal Adventures Cayman</td></tr></table></td></tr></table></body></html>`;
 }
 
-async function sendResendEmail(
-  apiKey: string,
+async function sendPhpMailerEmail(
   bookingReference: string,
   kind: "customer" | "operations",
   event: z.infer<typeof notificationEventSchema>,
@@ -95,18 +92,25 @@ async function sendResendEmail(
   replyTo: string,
   subject: string,
   html: string,
-): Promise<string> {
-  const response = await fetch(RESEND_API_URL, {
+): Promise<void> {
+  const endpoint = process.env["PHP_MAILER_URL"]?.trim();
+  const token = process.env["PHP_MAILER_TOKEN"]?.trim();
+  if (!endpoint || !token) {
+    throw new Error("PHP_MAILER_URL and PHP_MAILER_TOKEN must be configured on the server.");
+  }
+
+  const response = await fetch(endpoint, {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${apiKey}`,
+      Authorization: `Bearer ${token}`,
       "Content-Type": "application/json",
-      "Idempotency-Key": `${event}/${bookingReference}/${kind}`,
     },
     body: JSON.stringify({
-      from: SENDER_EMAIL,
-      to: [recipient],
-      reply_to: replyTo,
+      bookingReference,
+      event,
+      kind,
+      to: recipient,
+      replyTo,
       subject,
       html,
     }),
@@ -125,32 +129,23 @@ async function sendResendEmail(
     const detail =
       typeof result === "object" &&
       result !== null &&
-      "message" in result &&
-      typeof result.message === "string"
-        ? result.message
+      "error" in result &&
+      typeof result.error === "string"
+        ? result.error
         : response.statusText || "The provider returned an unreadable error response.";
     throw new Error(
-      `Resend rejected the ${kind} booking email (HTTP ${response.status}): ${detail}`,
+      `PHP mailer rejected the ${kind} booking email (HTTP ${response.status}): ${detail}`,
     );
   }
-  if (
-    typeof result !== "object" ||
-    result === null ||
-    !("id" in result) ||
-    typeof result.id !== "string"
-  ) {
-    throw new Error("Resend returned an invalid email response.");
+  if (typeof result !== "object" || result === null || !("ok" in result) || result.ok !== true) {
+    throw new Error("PHP mailer returned an invalid email response.");
   }
-  return result.id;
 }
 
 async function sendBookingNotifications(
   bookingReference: string,
   event: z.infer<typeof notificationEventSchema>,
 ) {
-  const apiKey = process.env["RESEND_API_KEY"]?.trim();
-  if (!apiKey) throw new Error("RESEND_API_KEY is not configured on the server.");
-
   const supabase = await getServiceClient();
   const { data, error } = await supabase
     .from("bookings")
@@ -308,8 +303,7 @@ async function sendBookingNotifications(
     eventCopy.customerFooter,
   );
   const results = await Promise.allSettled([
-    sendResendEmail(
-      apiKey,
+    sendPhpMailerEmail(
       booking.reference,
       "operations",
       event,
@@ -318,8 +312,7 @@ async function sendBookingNotifications(
       eventCopy.operationsSubject,
       operationsHtml,
     ),
-    sendResendEmail(
-      apiKey,
+    sendPhpMailerEmail(
       booking.reference,
       "customer",
       event,
@@ -334,11 +327,10 @@ async function sendBookingNotifications(
   for (const [index, result] of results.entries()) {
     const recipientType = index === 0 ? "operations" : "customer";
     if (result.status === "fulfilled") {
-      console.info("Booking email accepted by Resend:", {
+      console.info("Booking email accepted by PHP mailer:", {
         bookingReference: booking.reference,
         event,
         recipientType,
-        resendEmailId: result.value,
       });
     } else {
       console.error("Booking email notification failed:", {
