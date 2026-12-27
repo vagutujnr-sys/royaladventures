@@ -15,7 +15,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
     respond(405, ['error' => 'Only POST requests are accepted.']);
 }
 
-$expectedToken = getenv('PHP_MAILER_TOKEN');
+$expectedToken = 'REPLACE_WITH_RANDOM_TOKEN_OF_AT_LEAST_32_CHARACTERS';
 $authorization = $_SERVER['HTTP_AUTHORIZATION'] ?? '';
 if ((!is_string($authorization) || $authorization === '') && function_exists('getallheaders')) {
     foreach (getallheaders() as $name => $value) {
@@ -25,8 +25,11 @@ if ((!is_string($authorization) || $authorization === '') && function_exists('ge
         }
     }
 }
-if (!is_string($expectedToken) || $expectedToken === '' ||
-    !is_string($authorization) || !hash_equals('Bearer ' . $expectedToken, $authorization)) {
+if ($expectedToken === 'adfkjdlkjads8u8wewdfjw9j8f3049j304frv09rk09kf9k' ||
+    strlen($expectedToken) < 32) {
+    respond(500, ['error' => 'Mailer token is not configured securely.']);
+}
+if (!is_string($authorization) || !hash_equals('Bearer ' . $expectedToken, $authorization)) {
     respond(401, ['error' => 'Not authorized.']);
 }
 
