@@ -16,6 +16,7 @@ import {
 import { useRouterState } from "@tanstack/react-router";
 import { AccountLoginDialog } from "@/components/account-login-dialog";
 import logo from "@/assets/logo.png";
+import { contactDetails } from "@/lib/contact-details";
 
 declare global {
   interface Window {
@@ -210,15 +211,15 @@ export function SiteLayout({ children }: { children: ReactNode }) {
             <a className="footer-contact-link" href="/contact">
               <MapPin size={16} /> Grand Cayman, Cayman Islands
             </a>
-            <a className="footer-contact-link" href="mailto:adventures@royaladventurescayman.com">
-              <Mail size={16} /> adventures@royaladventurescayman.com
+            <a className="footer-contact-link" href={`mailto:${contactDetails.email}`}>
+              <Mail size={16} /> {contactDetails.email}
             </a>
-            <a className="footer-contact-link" href="tel:+13453236689">
-              <Phone size={16} /> +1 (345) 323-6689
+            <a className="footer-contact-link" href={`tel:${contactDetails.phoneLink}`}>
+              <Phone size={16} /> {contactDetails.phone}
             </a>
             <a
               className="footer-contact-link"
-              href="https://wa.me/13453236689"
+              href={contactDetails.whatsappUrl}
               target="_blank"
               rel="noreferrer"
             >

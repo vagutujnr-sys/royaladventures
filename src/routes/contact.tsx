@@ -2,10 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Mail, MapPin, MessageCircle, Phone } from "lucide-react";
 import { PageHero } from "@/components/page-hero";
 import beach from "@/assets/royal-beach-gear.jpg";
-
-const contactEmail = "adventures@royaladventurescayman.com";
-const contactPhone = "+1 (345) 323-6689";
-const contactPhoneLink = "+13453236689";
+import { contactDetails } from "@/lib/contact-details";
 const grandCaymanMapUrl =
   "https://www.google.com/maps/search/?api=1&query=Grand+Cayman%2C+Cayman+Islands";
 
@@ -44,22 +41,22 @@ function ContactPage() {
             <div>
               <MapPin size={24} aria-hidden="true" />
               <h3>Find us</h3>
-              <p>Grand Cayman, Cayman Islands</p>
+              <p>{contactDetails.location}</p>
             </div>
-            <a href={`mailto:${contactEmail}`}>
+            <a href={`mailto:${contactDetails.email}`}>
               <Mail size={24} aria-hidden="true" />
               <h3>Email</h3>
-              <span>{contactEmail}</span>
+              <span>{contactDetails.email}</span>
             </a>
-            <a href={`tel:${contactPhoneLink}`}>
+            <a href={`tel:${contactDetails.phoneLink}`}>
               <Phone size={24} aria-hidden="true" />
               <h3>Call us</h3>
-              <span>{contactPhone}</span>
+              <span>{contactDetails.phone}</span>
             </a>
-            <a href={`https://wa.me/${contactPhoneLink.slice(1)}`} target="_blank" rel="noreferrer">
+            <a href={contactDetails.whatsappUrl} target="_blank" rel="noreferrer">
               <MessageCircle size={24} aria-hidden="true" />
               <h3>WhatsApp</h3>
-              <span>{contactPhone}</span>
+              <span>{contactDetails.phone}</span>
             </a>
           </div>
           <section className="contact-map-panel" aria-labelledby="contact-map-title">

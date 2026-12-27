@@ -1,16 +1,25 @@
-import { createServerFn } from "@tanstack/react-start";
+import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
 import { z } from "zod";
 
 const RESEND_API_URL = "https://api.resend.com/emails";
 const OPERATIONS_EMAIL = "adventures@royaladventurescayman.com";
 const SENDER_EMAIL = "Royal Adventures Cayman <adventures@royaladventurescayman.com>";
 const bookingReferenceSchema = z.string().regex(/^RA-[A-F0-9]{8}$/);
+const notificationEventSchema = z.enum([
+  "booking_request",
+  "booking_confirmed",
+  "payment_received",
+  "booking_cancelled",
+]);
 
 const savedBookingSchema = z.object({
   reference: bookingReferenceSchema,
   source: z.string(),
   status: z.string(),
   payment_status: z.string(),
+  payment_method: z.string().nullable(),
+  payment_amount: z.coerce.number().nullable(),
+  payment_currency: z.string().nullable(),
   customer_name: z.string(),
   customer_email: z.string().email(),
   customer_phone: z.string(),
@@ -44,9 +53,8 @@ type EmailDetails = Array<[string, string]>;
 async function getServiceClient() {
   const url = process.env["SUPABASE_URL"];
   const serviceRoleKey = process.env["SUPABASE_SERVICE_ROLE_KEY"];
-  if (!url || !serviceRoleKey) {
-    throw new Error("Booking email service requires server-side Supabase configuration.");
-  }
+  if (!url || !serviceRoleKey)
+    throw new Error("Booking email requires SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.");
 
   const { createClient } = await import("@supabase/supabase-js");
   return createClient(url, serviceRoleKey, {
@@ -82,17 +90,18 @@ async function sendResendEmail(
   apiKey: string,
   bookingReference: string,
   kind: "customer" | "operations",
+  event: z.infer<typeof notificationEventSchema>,
   recipient: string,
   replyTo: string,
   subject: string,
   html: string,
-) {
+): Promise<string> {
   const response = await fetch(RESEND_API_URL, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey}`,
       "Content-Type": "application/json",
-      "Idempotency-Key": `booking-request/${bookingReference}/${kind}`,
+      "Idempotency-Key": `${event}/${bookingReference}/${kind}`,
     },
     body: JSON.stringify({
       from: SENDER_EMAIL,
@@ -101,8 +110,17 @@ async function sendResendEmail(
       subject,
       html,
     }),
+    signal: AbortSignal.timeout(10_000),
   });
-  const result: unknown = await response.json();
+  const responseBody = await response.text();
+  let result: unknown = null;
+  if (responseBody !== "") {
+    try {
+      result = JSON.parse(responseBody);
+    } catch {
+      result = null;
+    }
+  }
   if (!response.ok) {
     const detail =
       typeof result === "object" &&
@@ -110,8 +128,10 @@ async function sendResendEmail(
       "message" in result &&
       typeof result.message === "string"
         ? result.message
-        : `HTTP ${response.status}`;
-    throw new Error(`Resend rejected the ${kind} booking email: ${detail}`);
+        : response.statusText || "The provider returned an unreadable error response.";
+    throw new Error(
+      `Resend rejected the ${kind} booking email (HTTP ${response.status}): ${detail}`,
+    );
   }
   if (
     typeof result !== "object" ||
@@ -121,33 +141,49 @@ async function sendResendEmail(
   ) {
     throw new Error("Resend returned an invalid email response.");
   }
+  return result.id;
 }
 
-async function sendBookingNotifications(bookingReference: string) {
-  const apiKey = process.env["RESEND_API_KEY"];
+async function sendBookingNotifications(
+  bookingReference: string,
+  event: z.infer<typeof notificationEventSchema>,
+) {
+  const apiKey = process.env["RESEND_API_KEY"]?.trim();
   if (!apiKey) throw new Error("RESEND_API_KEY is not configured on the server.");
 
   const supabase = await getServiceClient();
   const { data, error } = await supabase
     .from("bookings")
     .select(
-      "reference, source, status, payment_status, customer_name, customer_email, customer_phone, dropoff_method, pickup_method, location, notes, payment_preference, created_at, booking_items(quantity, dropoff_date, pickup_date, gear_inventory(name))",
+      "reference, source, status, payment_status, payment_method, payment_amount, payment_currency, customer_name, customer_email, customer_phone, dropoff_method, pickup_method, location, notes, payment_preference, created_at, booking_items(quantity, dropoff_date, pickup_date, gear_inventory(name))",
     )
     .eq("reference", bookingReference)
     .maybeSingle();
   if (error) throw new Error(`Could not load booking for email: ${error.message}`);
 
   const booking = savedBookingSchema.parse(data);
-  const bookingAge = Date.now() - Date.parse(booking.created_at);
-  if (
-    booking.source !== "website" ||
-    booking.status !== "pending_review" ||
-    booking.payment_status !== "pending" ||
-    !Number.isFinite(bookingAge) ||
-    bookingAge < -60_000 ||
-    bookingAge > 15 * 60_000
-  ) {
-    throw new Error("Booking is not eligible for an email notification.");
+  if (event === "booking_request") {
+    const bookingAge = Date.now() - Date.parse(booking.created_at);
+    if (
+      !["website", "admin"].includes(booking.source) ||
+      booking.status !== "pending_review" ||
+      booking.payment_status !== "pending" ||
+      !Number.isFinite(bookingAge) ||
+      bookingAge < -60_000 ||
+      bookingAge > 15 * 60_000
+    ) {
+      throw new Error("Booking is not eligible for a new-request notification.");
+    }
+  } else if (event === "booking_confirmed") {
+    if (booking.status !== "confirmed" || booking.payment_status === "paid") {
+      throw new Error("Booking is not eligible for a confirmation notification.");
+    }
+  } else if (event === "payment_received") {
+    if (booking.payment_status !== "paid") {
+      throw new Error("Booking has no verified payment to notify about.");
+    }
+  } else if (booking.status !== "cancelled") {
+    throw new Error("Booking is not cancelled.");
   }
   if (booking.booking_items.length === 0) {
     throw new Error("Booking has no gear items to include in the email.");
@@ -213,59 +249,158 @@ async function sendBookingNotifications(bookingReference: string) {
     details.push(["Bank transfer details", transferLines.join("\n")]);
   }
 
+  const eventCopy = {
+    booking_request: {
+      operationsSubject: "New gear booking request",
+      operationsIntro: "A new gear booking request was submitted.",
+      operationsFooter: "This is a request only; it is not a confirmed reservation or payment.",
+      customerSubject: "We received your booking request",
+      customerIntro: `Hi ${booking.customer_name}, our team will review your request and follow up with you.`,
+      customerFooter: "Your request is not confirmed until staff approval or verified payment.",
+    },
+    booking_confirmed: {
+      operationsSubject: "Booking confirmed",
+      operationsIntro: "A booking request was approved by staff.",
+      operationsFooter: "The booking is confirmed.",
+      customerSubject: "Your booking is confirmed",
+      customerIntro: `Hi ${booking.customer_name}, your gear booking has been approved.`,
+      customerFooter: "Your booking is confirmed. Contact the team if you have questions.",
+    },
+    payment_received: {
+      operationsSubject: "Payment received",
+      operationsIntro: "Payment was recorded for a gear booking.",
+      operationsFooter: "The payment has been recorded against this booking.",
+      customerSubject: "Payment received for your booking",
+      customerIntro: `Hi ${booking.customer_name}, we received your payment for this booking.`,
+      customerFooter: "Your payment has been recorded and the booking is confirmed.",
+    },
+    booking_cancelled: {
+      operationsSubject: "Booking cancelled",
+      operationsIntro: "A gear booking was cancelled by staff.",
+      operationsFooter:
+        "The booking is cancelled. Check payment/refund status separately if applicable.",
+      customerSubject: "Your booking was cancelled",
+      customerIntro: `Hi ${booking.customer_name}, your gear booking has been cancelled.`,
+      customerFooter: "If you have questions about a payment or refund, please contact our team.",
+    },
+  }[event];
+  if (event === "payment_received") {
+    details.push(
+      ["Payment method", booking.payment_method ?? "Not provided"],
+      [
+        "Payment amount",
+        booking.payment_amount !== null && booking.payment_currency
+          ? `${booking.payment_currency} ${booking.payment_amount.toFixed(2)}`
+          : "Recorded",
+      ],
+    );
+  }
   const operationsHtml = buildHtmlEmail(
-    "New gear booking request",
-    "A new request has been submitted through the Royal Adventures Cayman website.",
+    eventCopy.operationsSubject,
+    eventCopy.operationsIntro,
     details,
-    "This is a request only; it is not a confirmed reservation or payment.",
+    eventCopy.operationsFooter,
   );
   const customerHtml = buildHtmlEmail(
-    "We received your booking request",
-    `Hi ${booking.customer_name}, our team will review your request and follow up with you.`,
+    eventCopy.customerSubject,
+    eventCopy.customerIntro,
     details,
-    "Your request is not confirmed until staff approval or verified payment.",
+    eventCopy.customerFooter,
   );
   const results = await Promise.allSettled([
     sendResendEmail(
       apiKey,
       booking.reference,
       "operations",
+      event,
       OPERATIONS_EMAIL,
       booking.customer_email,
-      "New gear booking request",
+      eventCopy.operationsSubject,
       operationsHtml,
     ),
     sendResendEmail(
       apiKey,
       booking.reference,
       "customer",
+      event,
       booking.customer_email,
       OPERATIONS_EMAIL,
-      "We received your gear booking request",
+      eventCopy.customerSubject,
       customerHtml,
     ),
   ]);
 
   let allSent = true;
-  for (const result of results) {
-    if (result.status === "rejected") {
-      console.error("Booking email notification failed:", result.reason);
+  for (const [index, result] of results.entries()) {
+    const recipientType = index === 0 ? "operations" : "customer";
+    if (result.status === "fulfilled") {
+      console.info("Booking email accepted by Resend:", {
+        bookingReference: booking.reference,
+        event,
+        recipientType,
+        resendEmailId: result.value,
+      });
+    } else {
+      console.error("Booking email notification failed:", {
+        bookingReference: booking.reference,
+        event,
+        recipientType,
+        reason: result.reason instanceof Error ? result.reason.message : String(result.reason),
+      });
       allSent = false;
     }
   }
   return allSent;
 }
 
+async function sendBookingNotificationWithLogging(
+  bookingReference: string,
+  event: z.infer<typeof notificationEventSchema>,
+) {
+  try {
+    return await sendBookingNotifications(bookingReference, event);
+  } catch (error) {
+    console.error("Booking email notification failed:", {
+      bookingReference,
+      event,
+      reason: error instanceof Error ? error.message : String(error),
+    });
+    return false;
+  }
+}
+
+export const sendBookingNotificationOnServer = createServerOnlyFn(
+  sendBookingNotificationWithLogging,
+);
+
 export const sendBookingEmail = createServerFn({ method: "POST" })
   .validator(z.object({ bookingReference: bookingReferenceSchema }))
   .handler(async ({ data }) => {
-    try {
-      return await sendBookingNotifications(data.bookingReference);
-    } catch (error) {
-      console.error(
-        "Booking email notification failed:",
-        error instanceof Error ? error.message : error,
-      );
-      return false;
+    return sendBookingNotificationWithLogging(data.bookingReference, "booking_request");
+  });
+
+export const sendAdminBookingNotification = createServerFn({ method: "POST" })
+  .validator(
+    z.object({
+      bookingReference: bookingReferenceSchema,
+      event: notificationEventSchema,
+      accessToken: z.string().min(20).max(4096),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const supabase = await getServiceClient();
+    const { data: userData, error: userError } = await supabase.auth.getUser(data.accessToken);
+    if (userError || !userData.user) {
+      throw new Error("Your administrator session could not be verified. Sign in again.");
     }
+
+    const { data: adminEntry, error: adminError } = await supabase
+      .from("admin_users")
+      .select("user_id")
+      .eq("user_id", userData.user.id)
+      .maybeSingle();
+    if (adminError) throw new Error(`Could not verify admin access: ${adminError.message}`);
+    if (!adminEntry) throw new Error("Admin access is required to send this booking notification.");
+
+    return sendBookingNotificationWithLogging(data.bookingReference, data.event);
   });

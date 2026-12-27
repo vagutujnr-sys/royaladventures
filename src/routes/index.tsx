@@ -1,7 +1,8 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { ArrowRight, Bike, CalendarDays, ChevronLeft, ChevronRight, Pause, Play, ShieldCheck, Sun, Truck } from 'lucide-react';
+import { ArrowRight, CalendarDays, ChevronLeft, ChevronRight, Pause, Play, ShieldCheck, Sun, Truck } from 'lucide-react';
 import { useHeroSlideshow } from '@/hooks/use-hero-slideshow';
 import { GearGrid } from '@/components/gear-grid';
+import { HeroBookingActions } from '@/components/hero-booking-actions';
 import beach from '@/assets/royal-beach-gear.jpg';
 import boat from '@/assets/boat.jpeg';
 import hero from '@/assets/kayaking.jpg';
@@ -52,10 +53,7 @@ function HomePage() {
             <h1 id="hero-title">{currentSlide.heading}{currentSlide.accent && <><br /><span className="hero-accent">{currentSlide.accent}</span></>}</h1>
             <p>{currentSlide.description}</p>
           </div>
-          <div className="hero-actions">
-            <a className="button button-primary" href="/rental-gear"><Bike size={18} /> Book Gear</a>
-            <a className="button button-light-outline" href="/rental-gear">Browse Rentals</a>
-          </div>
+          <HeroBookingActions />
         </div>
         {<div className="hero-controls" aria-label="Slideshow controls">
           <button type="button" aria-label="Previous slide" onClick={() => selectSlide(activeSlide - 1)}><ChevronLeft size={20} /></button>

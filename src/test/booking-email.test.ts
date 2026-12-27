@@ -5,16 +5,16 @@ const { createClientMock } = vi.hoisted(() => ({
 }));
 
 vi.mock("@tanstack/react-start", () => ({
+  createServerOnlyFn: (handler: (...args: never[]) => unknown) => handler,
   createServerFn: () => ({
     validator: () => ({
-      handler: (handler: (input: { data: { bookingReference: string } }) => Promise<boolean>) =>
-        handler,
+      handler: (handler: (input: { data: Record<string, unknown> }) => Promise<unknown>) => handler,
     }),
   }),
 }));
 vi.mock("@supabase/supabase-js", () => ({ createClient: createClientMock }));
 
-import { sendBookingEmail } from "@/lib/booking-email";
+import { sendAdminBookingNotification, sendBookingEmail } from "@/lib/booking-email";
 
 function createQuery(data: unknown) {
   const query = {
@@ -33,6 +33,9 @@ const booking = {
   source: "website",
   status: "pending_review",
   payment_status: "pending",
+  payment_method: null,
+  payment_amount: null,
+  payment_currency: null,
   customer_name: "<script>alert(1)</script>",
   customer_email: "customer@example.com",
   customer_phone: "",
@@ -62,8 +65,10 @@ const bankDetails = {
 };
 
 const resendFetchMock = vi.fn();
+let bookingRecord: typeof booking;
 
 beforeEach(() => {
+  bookingRecord = structuredClone(booking);
   vi.stubEnv("RESEND_API_KEY", "re_test_key");
   vi.stubEnv("SUPABASE_URL", "https://project.supabase.co");
   vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service-role-key");
@@ -74,10 +79,21 @@ beforeEach(() => {
     ),
   );
 
-  const bookingQuery = createQuery(booking);
+  const bookingQuery = createQuery(bookingRecord);
   const bankDetailsQuery = createQuery(bankDetails);
+  const adminQuery = createQuery({ user_id: "admin-id" });
   createClientMock.mockReturnValue({
-    from: vi.fn((table: string) => (table === "bookings" ? bookingQuery : bankDetailsQuery)),
+    auth: {
+      getUser: vi.fn().mockResolvedValue({
+        data: { user: { id: "admin-id" } },
+        error: null,
+      }),
+    },
+    from: vi.fn((table: string) => {
+      if (table === "bookings") return bookingQuery;
+      if (table === "payment_method_settings") return bankDetailsQuery;
+      return adminQuery;
+    }),
   });
 });
 
@@ -103,8 +119,8 @@ describe("sendBookingEmail", () => {
     });
 
     expect(requests.map(({ headers }) => headers["Idempotency-Key"]).sort()).toEqual([
-      "booking-request/RA-A1B2C3D4/customer",
-      "booking-request/RA-A1B2C3D4/operations",
+      "booking_request/RA-A1B2C3D4/customer",
+      "booking_request/RA-A1B2C3D4/operations",
     ]);
     expect(requests.map(({ body }) => body["to"])).toEqual([
       ["adventures@royaladventurescayman.com"],
@@ -113,6 +129,56 @@ describe("sendBookingEmail", () => {
     expect(requests[0]?.body["html"]).toContain("Island Bank");
     expect(requests[0]?.body["html"]).toContain("&lt;script&gt;");
     expect(requests[0]?.body["html"]).not.toContain("<script>");
+  });
+
+  it("sends approval, payment, and cancellation notices to both recipients", async () => {
+    bookingRecord.status = "confirmed";
+    expect(
+      await sendAdminBookingNotification({
+        data: {
+          bookingReference: "RA-A1B2C3D4",
+          event: "booking_confirmed",
+          accessToken: "verified-test-access-token",
+        },
+      }),
+    ).toBe(true);
+
+    bookingRecord.payment_status = "paid";
+    bookingRecord.payment_method = "cash";
+    bookingRecord.payment_amount = 160;
+    bookingRecord.payment_currency = "USD";
+
+    expect(
+      await sendAdminBookingNotification({
+        data: {
+          bookingReference: "RA-A1B2C3D4",
+          event: "payment_received",
+          accessToken: "verified-test-access-token",
+        },
+      }),
+    ).toBe(true);
+
+    bookingRecord.status = "cancelled";
+    expect(
+      await sendAdminBookingNotification({
+        data: {
+          bookingReference: "RA-A1B2C3D4",
+          event: "booking_cancelled",
+          accessToken: "verified-test-access-token",
+        },
+      }),
+    ).toBe(true);
+
+    expect(resendFetchMock).toHaveBeenCalledTimes(6);
+    const bodies = resendFetchMock.mock.calls.map(([, init]) => {
+      const request = init as RequestInit;
+      return JSON.parse(String(request.body)) as Record<string, unknown>;
+    });
+    expect(bodies[0]?.["subject"]).toBe("Booking confirmed");
+    expect(bodies[2]?.["subject"]).toBe("Payment received");
+    expect(bodies[2]?.["html"]).toContain("USD 160.00");
+    expect(bodies[4]?.["subject"]).toBe("Booking cancelled");
+    expect(bodies[5]?.["subject"]).toBe("Your booking was cancelled");
   });
 
   it("reports Resend rejections as a failed best-effort notification", async () => {

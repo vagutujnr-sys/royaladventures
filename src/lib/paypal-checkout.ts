@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { sendBookingNotificationOnServer } from "@/lib/booking-email";
 
 const checkoutSchema = z.object({
   bookingReference: z.string().min(1).max(32),
@@ -310,5 +311,6 @@ export const capturePaypalOrder = createServerFn({ method: "POST" })
       p_currency: currency,
     });
     if (error) throw new Error(`Payment was received but could not be recorded: ${error.message}`);
-    return { bookingReference: booking.reference };
+    const emailSent = await sendBookingNotificationOnServer(booking.reference, "payment_received");
+    return { bookingReference: booking.reference, emailSent };
   });

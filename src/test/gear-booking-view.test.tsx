@@ -435,7 +435,7 @@ describe("Gear booking flow", () => {
     );
     capturePaypalOrderMock
       .mockRejectedValueOnce(new Error("Payment verification is temporarily unavailable."))
-      .mockResolvedValueOnce({ bookingReference });
+      .mockResolvedValueOnce({ bookingReference, emailSent: true });
 
     render(<GearBookingView />);
 

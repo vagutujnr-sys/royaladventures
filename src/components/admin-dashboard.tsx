@@ -45,6 +45,7 @@ import {
   type PaymentMethodSetting,
 } from "@/lib/payment-methods";
 import { inviteAdditionalAdmin } from "@/lib/admin-setup";
+import { sendAdminBookingNotification } from "@/lib/booking-email";
 
 type AdminView =
   | "overview"
@@ -482,6 +483,25 @@ export function AdminDashboard() {
     }
   }
 
+  async function sendAdminBookingEmail(
+    bookingReference: string,
+    event: "booking_request" | "booking_confirmed" | "payment_received" | "booking_cancelled",
+  ) {
+    if (!session?.access_token) return false;
+    try {
+      return await sendAdminBookingNotification({
+        data: { bookingReference, event, accessToken: session.access_token },
+      });
+    } catch (error) {
+      console.error("Could not send booking notification:", {
+        bookingReference,
+        event,
+        reason: errorText(error),
+      });
+      return false;
+    }
+  }
+
   function stageInventoryUpdate(id: string, updates: Partial<AdminInventoryItem>) {
     setInventoryDrafts((current) => ({
       ...current,
@@ -643,12 +663,20 @@ export function AdminDashboard() {
 
   function confirmBooking(booking: AdminBooking) {
     if (!supabase) return;
+    let emailSent = true;
     void runMutation(async () => {
       const { error } = await supabase.rpc("admin_confirm_booking", {
         p_booking_id: booking.databaseId,
       });
       if (error) throw error;
-    }, `${booking.id} approved and reserved.`);
+      emailSent = await sendAdminBookingEmail(booking.id, "booking_confirmed");
+    }, `${booking.id} approved and reserved.`).then((saved) => {
+      if (saved && !emailSent) {
+        setNotice(
+          `${booking.id} approved and reserved, but its email notification could not be sent.`,
+        );
+      }
+    });
   }
 
   async function handleCreateBooking(event: FormEvent<HTMLFormElement>) {
@@ -712,10 +740,17 @@ export function AdminDashboard() {
         typeof created === "object" && created !== null && "booking_reference" in created
           ? String(created.booking_reference)
           : null;
+      const emailSent = bookingReference
+        ? await sendAdminBookingEmail(bookingReference, "booking_request")
+        : false;
       setShowNewBooking(false);
       setView("bookings");
       setSelectedBookingId(bookingReference);
-      setNotice("Booking request created. It is awaiting approval.");
+      setNotice(
+        emailSent
+          ? "Booking request created. It is awaiting approval."
+          : "Booking request created and is awaiting approval, but its email notifications could not be sent.",
+      );
       try {
         const currentData = await loadData();
         setData(currentData.dashboard);
@@ -788,6 +823,7 @@ export function AdminDashboard() {
       setNotice("Cancelled bookings cannot receive a payment.");
       return;
     }
+    let emailSent = true;
     void runMutation(async () => {
       const { error } = await supabase.rpc("admin_record_offline_payment", {
         p_booking_id: booking.databaseId,
@@ -795,18 +831,31 @@ export function AdminDashboard() {
         p_amount: amount,
       });
       if (error) throw error;
-    }, `Payment recorded for ${booking.id}.`);
+      emailSent = await sendAdminBookingEmail(booking.id, "payment_received");
+    }, `Payment recorded for ${booking.id}.`).then((saved) => {
+      if (saved && !emailSent) {
+        setNotice(
+          `Payment recorded for ${booking.id}, but its email notification could not be sent.`,
+        );
+      }
+    });
   }
 
   function cancelBooking(booking: AdminBooking) {
     if (!supabase) return;
+    let emailSent = true;
     void runMutation(async () => {
       const { error } = await supabase
         .from("bookings")
         .update({ status: "cancelled" })
         .eq("id", booking.databaseId);
       if (error) throw error;
-    }, `${booking.id} cancelled. Its reservation is released.`);
+      emailSent = await sendAdminBookingEmail(booking.id, "booking_cancelled");
+    }, `${booking.id} cancelled. Its reservation is released.`).then((saved) => {
+      if (saved && !emailSent) {
+        setNotice(`${booking.id} cancelled, but its email notification could not be sent.`);
+      }
+    });
   }
 
   function deletePendingBooking(booking: AdminBooking) {

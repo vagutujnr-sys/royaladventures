@@ -151,7 +151,10 @@ export function GearBookingView() {
     setPaypalRetry({ bookingReference: reference, checkoutToken, orderId });
     setIsSubmitting(true);
     void capturePaypalOrder({ data: { bookingReference: reference, checkoutToken, orderId } })
-      .then(() => {
+      .then(({ emailSent }) => {
+        if (!emailSent) {
+          window.sessionStorage.setItem(bookingEmailWarningKey(reference), bookingEmailWarning);
+        }
         window.sessionStorage.removeItem(checkoutTokenKey(reference));
         const emailWarning = window.sessionStorage.getItem(bookingEmailWarningKey(reference));
         window.sessionStorage.removeItem(bookingEmailWarningKey(reference));
@@ -187,13 +190,19 @@ export function GearBookingView() {
     setIsSubmitting(true);
     try {
       if (paypalRetry.orderId) {
-        await capturePaypalOrder({
+        const capture = await capturePaypalOrder({
           data: {
             bookingReference: paypalRetry.bookingReference,
             checkoutToken: paypalRetry.checkoutToken,
             orderId: paypalRetry.orderId,
           },
         });
+        if (!capture.emailSent) {
+          window.sessionStorage.setItem(
+            bookingEmailWarningKey(paypalRetry.bookingReference),
+            bookingEmailWarning,
+          );
+        }
         window.sessionStorage.removeItem(checkoutTokenKey(paypalRetry.bookingReference));
         const emailWarning = window.sessionStorage.getItem(
           bookingEmailWarningKey(paypalRetry.bookingReference),
