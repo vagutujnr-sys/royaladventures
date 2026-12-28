@@ -10,13 +10,11 @@ const checkoutSchema = z.object({
 function getPaypalConfig() {
   const clientId = process.env["PAYPAL_CLIENT_ID"]?.trim();
   const clientSecret = process.env["PAYPAL_CLIENT_SECRET"]?.trim();
-  const siteUrl = process.env["PUBLIC_SITE_URL"]?.trim();
   const environment = process.env["PAYPAL_ENVIRONMENT"] || "sandbox";
-  if (!clientId || !clientSecret || !siteUrl) {
+  if (!clientId || !clientSecret) {
     const missingSettings = [
       ...(!clientId ? ["PAYPAL_CLIENT_ID"] : []),
       ...(!clientSecret ? ["PAYPAL_CLIENT_SECRET"] : []),
-      ...(!siteUrl ? ["PUBLIC_SITE_URL"] : []),
     ];
     throw new Error(
       `PayPal checkout is not configured on the server. Missing: ${missingSettings.join(", ")}.`,
@@ -28,7 +26,6 @@ function getPaypalConfig() {
   return {
     clientId,
     clientSecret,
-    siteUrl: siteUrl.replace(/\/+$/, ""),
     apiUrl:
       environment === "live" ? "https://api-m.paypal.com" : "https://api-m.sandbox.paypal.com",
   };
@@ -93,20 +90,6 @@ async function paypalRequest(
     throw new Error("The online payment service returned an invalid response.");
   }
   return result as Record<string, unknown>;
-}
-
-function getApprovalUrl(links: unknown) {
-  if (!Array.isArray(links)) return null;
-  const link = links.find(
-    (entry): entry is Record<string, unknown> & { href: string } =>
-      typeof entry === "object" &&
-      entry !== null &&
-      "rel" in entry &&
-      (entry.rel === "approve" || entry.rel === "payer-action") &&
-      "href" in entry &&
-      typeof entry.href === "string",
-  );
-  return link?.href ?? null;
 }
 
 async function loadPendingBooking(reference: string, checkoutToken: string, allowPaid = false) {
@@ -190,7 +173,6 @@ export const createPaypalOrder = createServerFn({ method: "POST" })
         accessToken,
         "GET",
       );
-      const existingApprovalUrl = getApprovalUrl(existingOrder["links"]);
       if (existingOrder["status"] === "VOIDED") {
         const { data: cleared, error } = await supabase
           .from("bookings")
@@ -202,8 +184,8 @@ export const createPaypalOrder = createServerFn({ method: "POST" })
           .maybeSingle();
         if (error) throw new Error(`Could not restart the online payment: ${error.message}`);
         if (!cleared) throw new Error("The online payment could not be restarted.");
-      } else if (existingApprovalUrl && existingOrder["status"] !== "COMPLETED") {
-        return { approvalUrl: existingApprovalUrl };
+      } else if (existingOrder["status"] !== "COMPLETED") {
+        return { orderId: booking.paypal_order_id, clientId: config.clientId };
       } else {
         throw new Error("An online payment is already in progress for this booking.");
       }
@@ -219,15 +201,10 @@ export const createPaypalOrder = createServerFn({ method: "POST" })
           amount: { currency_code: "USD", value: amount.toFixed(2) },
         },
       ],
-      application_context: {
-        return_url: `${config.siteUrl}/rental-gear?paypal=return&booking=${encodeURIComponent(booking.reference)}`,
-        cancel_url: `${config.siteUrl}/rental-gear?paypal=cancelled&booking=${encodeURIComponent(booking.reference)}`,
-      },
     });
-    const approvalUrl = getApprovalUrl(order["links"]);
     const orderId = order["id"];
-    if (!approvalUrl || typeof orderId !== "string") {
-      throw new Error("The online payment service did not provide a checkout link.");
+    if (typeof orderId !== "string") {
+      throw new Error("The online payment service did not provide a checkout order.");
     }
 
     const { data: attached, error: attachError } = await supabase
@@ -241,7 +218,7 @@ export const createPaypalOrder = createServerFn({ method: "POST" })
     if (attachError)
       throw new Error(`Could not attach the payment to this booking: ${attachError.message}`);
     if (!attached) throw new Error("An online payment is already in progress for this booking.");
-    return { approvalUrl };
+    return { orderId, clientId: config.clientId };
   });
 
 export const capturePaypalOrder = createServerFn({ method: "POST" })

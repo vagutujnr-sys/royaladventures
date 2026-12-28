@@ -14,7 +14,6 @@ import { createPaypalOrder } from "@/lib/paypal-checkout";
 beforeEach(() => {
   vi.stubEnv("PAYPAL_CLIENT_ID", "");
   vi.stubEnv("PAYPAL_CLIENT_SECRET", "");
-  vi.stubEnv("PUBLIC_SITE_URL", "");
 });
 
 afterEach(() => {
@@ -31,7 +30,7 @@ describe("createPaypalOrder configuration", () => {
         },
       }),
     ).rejects.toThrow(
-      "PayPal checkout is not configured on the server. Missing: PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET, PUBLIC_SITE_URL.",
+      "PayPal checkout is not configured on the server. Missing: PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET.",
     );
   });
 });

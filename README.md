@@ -19,7 +19,7 @@ The production build uses Nitro's Vercel preset when Vercel builds the project, 
 
 ## Supabase backend
 
-The Supabase schema and booking/inventory rules are in `supabase/migrations/202612240001_booking_operations.sql`. Run the migrations in order, including `202612250003_gear_catalog_and_images.sql`, `202612250004_paypal_checkout.sql`, `202612250005_payment_method_settings.sql`, and `202612260001_allow_bank_transfer_booking.sql`, in the Supabase SQL Editor. Copy `.env.example` to `.env.local` and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` from the project API settings. These are public client settings; never put the Supabase service-role key or PayPal secrets in `VITE_` variables.
+The Supabase schema and booking/inventory rules are in `supabase/migrations/202612240001_booking_operations.sql`. Run the migrations in order, including `202612250003_gear_catalog_and_images.sql`, `202612250004_paypal_checkout.sql`, `202612250005_payment_method_settings.sql`, `202612260001_allow_bank_transfer_booking.sql`, and `202612270001_paypal_checkout_permissions.sql`, in the Supabase SQL Editor. Copy `.env.example` to `.env.local` and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` from the project API settings. These are public client settings; never put the Supabase service-role key or PayPal secrets in `VITE_` variables.
 
 `supabase/seed.sql` contains local-only inventory and sample booking fixtures and is loaded by `supabase db reset`. It uses fictional `.test` customers and leaves all payments pending. Do not run it against production data.
 
@@ -29,7 +29,7 @@ Apply `supabase/migrations/202612250001_initial_admin_setup.sql` after the booki
 
 Alternatively, create the Auth user in the Supabase Dashboard and run `supabase/admin-access.sql` to grant database admin permissions.
 
-After the migrations are applied and an admin is configured, sign in at `/admin`. PayPal checkout creates and captures orders on the server and marks a booking paid only after the provider's completed capture is checked against the server-calculated USD total. Configure `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`, `PAYPAL_ENVIRONMENT` (`sandbox` or `live`), and `PUBLIC_SITE_URL` in `.env.admin.local` for local work, or as server environment variables in production. Keep the client secret server-only. Use sandbox credentials and `http://localhost:8080` for local validation; live transactions require PayPal live credentials and a production site URL. A real PayPal transaction cannot be tested until those credentials are configured.
+After the migrations are applied and an admin is configured, sign in at `/admin`. PayPal checkout opens in a PayPal popup and marks a booking paid only after the provider's completed capture is checked against the server-calculated USD total. Configure `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`, and `PAYPAL_ENVIRONMENT` (`sandbox` or `live`) in `.env.admin.local` for local work, or as server environment variables in production. Keep the client secret server-only. The checkout includes PayPal's card button when card funding is eligible; eligibility and guest card checkout depend on the merchant account, buyer location, and PayPal's settings. Enable card payments/guest checkout in the PayPal business account if PayPal requires it. Use sandbox credentials for local validation; live transactions require PayPal live credentials. A real PayPal transaction cannot be tested until those credentials are configured.
 
 Signed-in administrators can invite additional admin accounts from the dashboard's **Admin Accounts** section. The invitation is sent through Supabase Auth; the recipient sets their own password. The server verifies the caller's access token and admin membership before granting the new account admin access, so `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` must be configured server-side.
 
@@ -45,6 +45,17 @@ Daily USD rates are seeded for local development: chairs $15, umbrellas $20, bik
 
 After a request is saved, a server-side TanStack Start function loads trusted booking details from Supabase and sends branded notifications to the customer and `adventures@royaladventurescayman.com`. It POSTs each email to the PHP mailer in `emailer/api.php`, which uses PHP's `mail()` function with `developers@codemathphp.co.za` as the sender. The browser never calls the mailer directly, and booking details and the mailer token are not put in URL parameters. Notifications are best-effort and do not undo a saved booking or payment. Bank-transfer emails include the current bank details stored in the dashboard.
 
-Deploy `emailer/api.php` on the PHP host at `https://royaladventures.codemathphp.co.za/emailer/api.php`. Replace the placeholder in `$expectedToken` near the top of `api.php` with a random token of at least 32 characters. Set that exact same token as `PHP_MAILER_TOKEN` in the Vercel server environment, and set `PHP_MAILER_URL` to the endpoint URL. For local development, add both variables to the ignored `.env.admin.local` file; `.env.admin.example` shows their names. Do not commit the real token. The app also requires server-side `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` to load the saved booking and bank-transfer details.
+Deploy `emailer/api.php` on the PHP host at `https://royaladventures.codemathphp.co.za/emailer/api.php`. Configure a random token of at least 32 characters as `PHP_MAILER_TOKEN` in the PHP host's server environment and set the exact same token as `PHP_MAILER_TOKEN` in Vercel. If the PHP host cannot expose environment variables to PHP, create `royaladventures-mailer-token.php` in the document root with the following contents, replacing the placeholder with the same token configured in Vercel. The document-root file takes precedence over environment variables:
+
+```php
+<?php
+if (!defined('ROYAL_ADVENTURES_MAILER_CONFIG')) {
+    http_response_code(404);
+    exit;
+}
+return 'REPLACE_WITH_A_RANDOM_TOKEN_OF_AT_LEAST_32_CHARACTERS';
+```
+
+The config filename is ignored by Git, and its PHP guard returns 404 for direct web requests. Set `PHP_MAILER_URL` to the endpoint URL in Vercel as well. For local development, add those variables to the ignored `.env.admin.local` file; `.env.admin.example` shows their names. Generate a token with `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"` and never commit it. The app also requires server-side `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` to load the saved booking and bank-transfer details.
 
 Booking, approval, payment, and cancellation emails run through the same mailer. If a notification fails, check the Vercel function logs for `Booking email notification failed`; the logs include the booking reference, event, recipient type, and error, but never the mailer token. A successful PHP `mail()` result means the host accepted the message for delivery; confirm receipt in the target inbox when testing.

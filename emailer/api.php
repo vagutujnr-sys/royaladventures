@@ -15,7 +15,21 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
     respond(405, ['error' => 'Only POST requests are accepted.']);
 }
 
-$expectedToken = 'REPLACE_WITH_RANDOM_TOKEN_OF_AT_LEAST_32_CHARACTERS';
+$tokenFile = __DIR__ . '/../royaladventures-mailer-token.php';
+$expectedToken = false;
+if (is_readable($tokenFile)) {
+    if (!defined('ROYAL_ADVENTURES_MAILER_CONFIG')) {
+        define('ROYAL_ADVENTURES_MAILER_CONFIG', true);
+    }
+    $fileToken = require $tokenFile;
+    $expectedToken = is_string($fileToken) ? trim($fileToken) : false;
+}
+if ($expectedToken === false || $expectedToken === '') {
+    $expectedToken = getenv('PHP_MAILER_TOKEN');
+    if ($expectedToken === false || $expectedToken === '') {
+        $expectedToken = $_SERVER['PHP_MAILER_TOKEN'] ?? $_ENV['PHP_MAILER_TOKEN'] ?? false;
+    }
+}
 $authorization = $_SERVER['HTTP_AUTHORIZATION'] ?? '';
 if ((!is_string($authorization) || $authorization === '') && function_exists('getallheaders')) {
     foreach (getallheaders() as $name => $value) {
@@ -25,8 +39,7 @@ if ((!is_string($authorization) || $authorization === '') && function_exists('ge
         }
     }
 }
-if ($expectedToken === 'adfkjdlkjads8u8wewdfjw9j8f3049j304frv09rk09kf9k' ||
-    strlen($expectedToken) < 32) {
+if (!is_string($expectedToken) || strlen($expectedToken) < 32) {
     respond(500, ['error' => 'Mailer token is not configured securely.']);
 }
 if (!is_string($authorization) || !hash_equals('Bearer ' . $expectedToken, $authorization)) {

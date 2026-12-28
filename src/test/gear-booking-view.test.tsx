@@ -30,6 +30,9 @@ vi.mock("@/lib/paypal-checkout", () => ({
   createPaypalOrder: createPaypalOrderMock,
   capturePaypalOrder: capturePaypalOrderMock,
 }));
+vi.mock("@/components/paypal-checkout-buttons", () => ({
+  PaypalCheckoutButtons: () => <div data-testid="paypal-checkout-buttons" />,
+}));
 vi.mock("@/lib/booking-email", () => ({ sendBookingEmail: sendBookingEmailMock }));
 
 afterEach(() => {
@@ -374,6 +377,7 @@ describe("Gear booking flow", () => {
       ],
       error: null,
     });
+
     createPaypalOrderMock.mockRejectedValue(new Error("PayPal is temporarily unavailable."));
     getSupabaseBrowserClientMock.mockReturnValue({ rpc: createBookingRequestMock });
 
@@ -388,6 +392,35 @@ describe("Gear booking flow", () => {
     expect(createPaypalOrderMock).toHaveBeenCalledWith({
       data: {
         bookingReference: "RA-PAYPAL-EMAIL-FAIL",
+        checkoutToken: "checkout-token",
+      },
+    });
+  });
+
+  it("shows PayPal popup and card checkout after creating the order", async () => {
+    createBookingRequestMock.mockResolvedValue({
+      data: [
+        {
+          booking_reference: "RA-PAYPAL-POPUP",
+          paypal_checkout_token: "checkout-token",
+        },
+      ],
+      error: null,
+    });
+    createPaypalOrderMock.mockResolvedValue({
+      orderId: "ORDER-POPUP",
+      clientId: "paypal-client-id",
+    });
+    getSupabaseBrowserClientMock.mockReturnValue({ rpc: createBookingRequestMock });
+
+    render(<GearBookingView />);
+    completeBookingCheckout();
+    fireEvent.click(screen.getByRole("button", { name: "Send booking request" }));
+
+    expect(await screen.findByTestId("paypal-checkout-buttons")).toBeInTheDocument();
+    expect(createPaypalOrderMock).toHaveBeenCalledWith({
+      data: {
+        bookingReference: "RA-PAYPAL-POPUP",
         checkoutToken: "checkout-token",
       },
     });

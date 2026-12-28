@@ -5759,6 +5759,19 @@ footer {
 .paypal-return-message .gear-request-message {
   color: #a83c36;
 }
+.paypal-checkout-buttons {
+  display: grid;
+  flex-basis: 100%;
+  gap: 10px;
+}
+.paypal-checkout-buttons > div {
+  width: 100%;
+  max-width: 430px;
+}
+.paypal-card-unavailable {
+  color: var(--muted-foreground) !important;
+  font-size: 13px;
+}
 @media (max-width: 600px) {
   .admin-table-tools,
   .paypal-return-message {

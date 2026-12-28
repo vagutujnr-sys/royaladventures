@@ -10,6 +10,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { AccountLoginDialog, type AccountAccessMode } from "@/components/account-login-dialog";
+import { PaypalCheckoutButtons } from "@/components/paypal-checkout-buttons";
 import { usePublicGear } from "@/hooks/use-public-gear";
 import { usePaymentMethods } from "@/hooks/use-payment-methods";
 import { getSupabaseBrowserClient } from "@/lib/supabase-client";
@@ -33,7 +34,12 @@ type GuestDetails = {
   notes: string;
 };
 
-type PaypalRetry = { bookingReference: string; checkoutToken: string; orderId?: string };
+type PaypalRetry = {
+  bookingReference: string;
+  checkoutToken: string;
+  orderId?: string;
+  clientId?: string;
+};
 type StepIndex = 0 | 1 | 2;
 
 const steps = ["Choose gear", "Your details", "Payment"];
@@ -80,6 +86,7 @@ export function GearBookingView() {
   const [paypalRetry, setPaypalRetry] = useState<PaypalRetry | null>(null);
   const [paypalReturned, setPaypalReturned] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
+  const paypalMessageRef = useRef<HTMLDivElement>(null);
   const paypalReturnHandled = useRef(false);
   const today = getLocalDateValue(new Date());
   const selectedItems = items.flatMap((item) => {
@@ -110,6 +117,12 @@ export function GearBookingView() {
       setPaymentMethod(firstMethod.method);
     }
   }, [paymentMethod, paymentMethods]);
+
+  useEffect(() => {
+    if (paypalRetry?.orderId) {
+      paypalMessageRef.current?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+    }
+  }, [paypalRetry?.orderId]);
 
   useEffect(() => {
     if (paypalReturnHandled.current) return;
@@ -217,7 +230,7 @@ export function GearBookingView() {
         return;
       }
       const checkout = await createPaypalOrder({ data: paypalRetry });
-      window.location.assign(checkout.approvalUrl);
+      setPaypalRetry({ ...paypalRetry, ...checkout });
     } catch (retryError: unknown) {
       setError(
         retryError instanceof Error
@@ -379,7 +392,7 @@ export function GearBookingView() {
         const checkout = await createPaypalOrder({
           data: { bookingReference: reference, checkoutToken },
         });
-        window.location.assign(checkout.approvalUrl);
+        setPaypalRetry({ bookingReference: reference, checkoutToken, ...checkout });
         return;
       }
       const bookingReference =
@@ -453,7 +466,7 @@ export function GearBookingView() {
           <p>Choose your gear and dates, add your details, then select how you’d like to pay.</p>
         </div>
         {(paypalRetry || paypalReturned) && (
-          <div className="paypal-return-message">
+          <div className="paypal-return-message" ref={paypalMessageRef}>
             {notice && <p role="status">{notice}</p>}
             {error && (
               <p className="gear-request-message is-error" role="alert">
@@ -461,20 +474,83 @@ export function GearBookingView() {
               </p>
             )}
             {paypalRetry && (
-              <button
-                className="button button-outline"
-                type="button"
-                disabled={isSubmitting}
-                onClick={() => void retryPaypalCheckout()}
-              >
-                {isSubmitting
-                  ? paypalRetry.orderId
-                    ? "Verifying payment…"
-                    : "Connecting to PayPal…"
-                  : paypalRetry.orderId
-                    ? "Verify PayPal payment again"
-                    : "Retry PayPal checkout"}
-              </button>
+              <>
+                {paypalRetry.orderId && paypalRetry.clientId && (
+                  <PaypalCheckoutButtons
+                    key={`${paypalRetry.orderId}:${paypalRetry.clientId}`}
+                    clientId={paypalRetry.clientId}
+                    orderId={paypalRetry.orderId}
+                    onApprove={async (orderId) => {
+                      if (orderId !== paypalRetry.orderId) {
+                        setError("The payment does not match this booking.");
+                        return;
+                      }
+                      setError("");
+                      setIsSubmitting(true);
+                      try {
+                        const result = await capturePaypalOrder({
+                          data: {
+                            bookingReference: paypalRetry.bookingReference,
+                            checkoutToken: paypalRetry.checkoutToken,
+                            orderId,
+                          },
+                        });
+                        if (!result.emailSent) {
+                          window.sessionStorage.setItem(
+                            bookingEmailWarningKey(paypalRetry.bookingReference),
+                            bookingEmailWarning,
+                          );
+                        }
+                        window.sessionStorage.removeItem(
+                          checkoutTokenKey(paypalRetry.bookingReference),
+                        );
+                        const emailWarning = window.sessionStorage.getItem(
+                          bookingEmailWarningKey(paypalRetry.bookingReference),
+                        );
+                        window.sessionStorage.removeItem(
+                          bookingEmailWarningKey(paypalRetry.bookingReference),
+                        );
+                        setPaypalRetry(null);
+                        setNotice(
+                          `Payment received for booking ${paypalRetry.bookingReference}. Your request is confirmed after verified payment.${
+                            emailWarning ? ` ${emailWarning}` : ""
+                          }`,
+                        );
+                      } catch (captureError: unknown) {
+                        setPaypalRetry((current) => {
+                          if (!current) return null;
+                          const retry = { ...current };
+                          delete retry.clientId;
+                          return retry;
+                        });
+                        setError(
+                          captureError instanceof Error
+                            ? captureError.message
+                            : "The payment could not be verified. Please contact the team.",
+                        );
+                      } finally {
+                        setIsSubmitting(false);
+                      }
+                    }}
+                  />
+                )}
+                {(!paypalRetry.clientId || !paypalRetry.orderId) && (
+                  <button
+                    className="button button-outline"
+                    type="button"
+                    disabled={isSubmitting}
+                    onClick={() => void retryPaypalCheckout()}
+                  >
+                    {isSubmitting
+                      ? paypalRetry.orderId
+                        ? "Verifying payment…"
+                        : "Connecting to PayPal…"
+                      : paypalRetry.orderId
+                        ? "Verify PayPal payment again"
+                        : "Retry PayPal checkout"}
+                  </button>
+                )}
+              </>
             )}
           </div>
         )}
@@ -867,7 +943,7 @@ export function GearBookingView() {
                 {paymentMethod === "paypal"
                   ? hasUnpricedSelection
                     ? "PayPal is available after all selected gear has a confirmed daily rate. Choose payment at handoff or contact us for a quote."
-                    : "Pay securely through PayPal. Your booking is confirmed only after the payment is verified."
+                    : "Pay with PayPal or an eligible debit/credit card through PayPal. A PayPal account may not be required for card payment. Your booking is confirmed only after payment is verified."
                   : paymentMethod === "bank_transfer"
                     ? "Your request will remain pending until staff verifies your bank transfer and approves the booking."
                     : "The team will record this payment at the handoff. No payment details are collected here."}

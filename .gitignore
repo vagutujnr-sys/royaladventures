@@ -23,6 +23,7 @@ supabase/dashboard-data.json
 # Wrangler / Cloudflare
 .wrangler/
 .dev.vars
+/royaladventures-mailer-token.php
 
 # Editor directories and files
 .vscode/*
