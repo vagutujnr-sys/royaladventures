@@ -22,7 +22,7 @@ export function HeroBookingActions() {
           aria-expanded={contactOpen}
           onClick={() => setContactOpen(true)}
         >
-          Book Gear
+          Get In Touch
         </button>
         <a className="button button-light-outline" href="/rental-gear">
           <Bike size={18} aria-hidden="true" />

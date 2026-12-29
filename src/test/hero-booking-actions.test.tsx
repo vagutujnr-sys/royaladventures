@@ -18,7 +18,7 @@ describe("hero booking actions", () => {
       screen.getByRole("link", { name: /browse rentals/i }).querySelector("svg"),
     ).toHaveAttribute("aria-hidden", "true");
 
-    fireEvent.click(screen.getByRole("button", { name: "Book Gear" }));
+    fireEvent.click(screen.getByRole("button", { name: "Get In Touch" }));
 
     expect(screen.getByRole("dialog", { name: "Let’s get you geared up." })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /call us/i })).toHaveAttribute(

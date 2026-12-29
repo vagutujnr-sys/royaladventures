@@ -320,7 +320,10 @@ h2 {
   width: min(500px, calc(100vw - 32px));
   max-height: calc(100dvh - 32px);
   overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   gap: 20px;
+  padding: 24px;
   border: 1px solid color-mix(in oklch, var(--gold) 38%, var(--border));
   border-radius: 20px;
   background:
@@ -432,6 +435,37 @@ h2 {
 .hero-whatsapp-button:hover {
   background: #11664f;
   box-shadow: 0 8px 22px color-mix(in oklch, #167c63 30%, transparent);
+}
+
+@media (max-width: 480px) {
+  .hero-contact-dialog {
+    width: calc(100vw - 24px);
+    max-height: calc(100dvh - 24px);
+    gap: 16px;
+    padding: 20px 16px;
+    border-radius: 16px;
+  }
+  .hero-contact-header {
+    padding-right: 22px;
+  }
+  .hero-contact-title {
+    font-size: clamp(26px, 9vw, 34px) !important;
+  }
+  .hero-contact-method {
+    gap: 11px;
+    padding: 12px;
+  }
+  .hero-contact-value {
+    font-size: 14px;
+  }
+  .hero-contact-location {
+    align-items: flex-start;
+    line-height: 1.45;
+  }
+  .hero-whatsapp-button {
+    padding-inline: 12px;
+    text-align: center;
+  }
 }
 .account-login-title {
   color: var(--navy);
