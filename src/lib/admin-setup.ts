@@ -229,12 +229,6 @@ export const deleteAdminAccount = createServerFn({ method: "POST" })
     const { supabase, userId } = await requireCurrentAdmin(data.accessToken);
     if (data.userId === userId) throw new Error("You cannot delete your own administrator account.");
 
-    const { error: removeError } = await supabase
-      .from("admin_users")
-      .delete()
-      .eq("user_id", data.userId);
-    if (removeError) throw new Error(`Could not remove administrator access: ${removeError.message}`);
-
     const { error: deleteError } = await supabase.auth.admin.deleteUser(data.userId);
     if (deleteError) throw new Error(`Could not delete the administrator account: ${deleteError.message}`);
   });
