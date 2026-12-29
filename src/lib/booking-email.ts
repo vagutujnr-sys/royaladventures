@@ -182,13 +182,16 @@ async function sendBookingNotifications(
   const booking = savedBookingSchema.parse(data);
   if (event === "booking_request") {
     const bookingAge = Date.now() - Date.parse(booking.created_at);
+    const isWebsiteRequest =
+      booking.source === "website" &&
+      Number.isFinite(bookingAge) &&
+      bookingAge >= -60_000 &&
+      bookingAge <= 15 * 60_000;
+    const isAdminRequest = booking.source === "admin";
     if (
-      !["website", "admin"].includes(booking.source) ||
       booking.status !== "pending_review" ||
       booking.payment_status !== "pending" ||
-      !Number.isFinite(bookingAge) ||
-      bookingAge < -60_000 ||
-      bookingAge > 15 * 60_000
+      (!isWebsiteRequest && !isAdminRequest)
     ) {
       throw new Error("Booking is not eligible for a new-request notification.");
     }

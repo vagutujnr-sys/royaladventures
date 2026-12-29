@@ -227,6 +227,15 @@ describe("sendBookingEmail", () => {
     expect(console.error).toHaveBeenCalled();
   });
 
+  it("sends a manual admin booking email even when it was created outside the frontend age window", async () => {
+    bookingRecord.source = "admin";
+    bookingRecord.created_at = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+
+    await expect(
+      sendBookingEmail({ data: { bookingReference: "RA-A1B2C3D4" } }),
+    ).resolves.toBe(true);
+  });
+
   it("reports success when either recipient email is accepted", async () => {
     mailerFetchMock
       .mockImplementationOnce(
