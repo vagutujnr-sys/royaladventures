@@ -55,10 +55,40 @@ async function getServiceClient() {
   if (!url || !serviceRoleKey)
     throw new Error("Booking email requires SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.");
 
+  const payloadSegment = serviceRoleKey.split(".")[1];
+  if (payloadSegment) {
+    try {
+      const payload = JSON.parse(
+        Buffer.from(payloadSegment.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8"),
+      ) as { role?: string };
+      if (payload.role !== "service_role") {
+        throw new Error("SUPABASE_SERVICE_ROLE_KEY is not a Supabase service-role key.");
+      }
+    } catch (error) {
+      if (error instanceof Error && error.message.includes("service-role")) throw error;
+    }
+  }
+
   const { createClient } = await import("@supabase/supabase-js");
   return createClient(url, serviceRoleKey, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
+}
+
+async function requireAdminAccess(accessToken: string) {
+  const supabase = await getServiceClient();
+  const { data: userData, error: userError } = await supabase.auth.getUser(accessToken);
+  if (userError || !userData.user) {
+    throw new Error("Your administrator session could not be verified. Sign in again.");
+  }
+
+  const { data: adminEntry, error: adminError } = await supabase
+    .from("admin_users")
+    .select("user_id")
+    .eq("user_id", userData.user.id)
+    .maybeSingle();
+  if (adminError) throw new Error(`Could not verify admin access: ${adminError.message}`);
+  if (!adminEntry) throw new Error("Admin access is required to send this booking notification.");
 }
 
 function escapeHtml(value: string) {
@@ -384,18 +414,7 @@ export const sendBookingEmail = createServerFn({ method: "POST" })
     const event = data.event ?? "booking_request";
     if (event !== "booking_request") {
       if (!data.accessToken) throw new Error("Admin authentication is required.");
-      const supabase = await getServiceClient();
-      const { data: userData, error: userError } = await supabase.auth.getUser(data.accessToken);
-      if (userError || !userData.user) {
-        throw new Error("Your administrator session could not be verified. Sign in again.");
-      }
-      const { data: adminEntry, error: adminError } = await supabase
-        .from("admin_users")
-        .select("user_id")
-        .eq("user_id", userData.user.id)
-        .maybeSingle();
-      if (adminError) throw new Error(`Could not verify admin access: ${adminError.message}`);
-      if (!adminEntry) throw new Error("Admin access is required to send this booking notification.");
+      await requireAdminAccess(data.accessToken);
       const sent = await sendBookingNotifications(data.bookingReference, event);
       if (!sent) throw new Error("Resend did not accept the customer booking email.");
       return true;
