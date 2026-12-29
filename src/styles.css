@@ -5142,11 +5142,13 @@ footer {
 .admin-stat-horizontal .admin-stat-number {
   margin: 0;
   color: #0a2145;
-  font-size: clamp(24px, 2vw, 34px);
+  max-width: 100%;
+  font-size: clamp(22px, 1.45vw, 26px);
   line-height: 1;
-  letter-spacing: -0.8px;
+  letter-spacing: -0.45px;
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .admin-notice {
   position: fixed;
@@ -5560,7 +5562,7 @@ footer {
     height: 58px;
   }
   .admin-stat-horizontal .admin-stat-number {
-    font-size: clamp(27px, 6vw, 34px);
+    font-size: clamp(21px, 5vw, 26px);
   }
   .admin-home-panel-heading {
     min-height: 57px;
@@ -5662,7 +5664,7 @@ footer {
     font-size: 11px;
   }
   .admin-stat-horizontal .admin-stat-number {
-    font-size: 25px;
+    font-size: clamp(20px, 5.5vw, 24px);
   }
   .admin-stat-progress {
     right: 10px;
@@ -6262,7 +6264,7 @@ footer {
     font-size: 14px;
   }
   .admin-stat-horizontal .admin-stat-number {
-    font-size: clamp(27px, 2.4vw, 36px);
+    font-size: clamp(22px, 1.45vw, 26px);
   }
   .admin-stat-progress {
     right: 14px;
