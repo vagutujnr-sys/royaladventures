@@ -6868,6 +6868,75 @@ footer {
   gap: 8px 12px;
   margin-top: 18px;
 }
+.admin-team-create-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 12px;
+  margin-top: 16px;
+}
+.admin-team-create-form label {
+  display: grid;
+  gap: 7px;
+  color: #10274d;
+  font-size: 13px;
+  font-weight: 700;
+}
+.admin-team-create-form input {
+  min-height: 42px;
+  padding: 0 12px;
+  border: 1px solid #cfdaea;
+  border-radius: 8px;
+  background: #fff;
+  color: #10274d;
+  font: inherit;
+}
+.admin-account-divider {
+  height: 1px;
+  margin: 24px 0;
+  background: #dce5f1;
+}
+.admin-managed-account-list {
+  display: grid;
+  gap: 8px;
+}
+.admin-managed-account-list > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px;
+  border: 1px solid #dce5f1;
+  border-radius: 10px;
+}
+.admin-managed-account-list > div > span {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+.admin-managed-account-list strong,
+.admin-managed-account-list small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.admin-managed-account-list small {
+  color: #6f829a;
+  font-size: 11px;
+}
+.admin-managed-account-list button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 10px;
+  border: 1px solid #efbcbc;
+  border-radius: 8px;
+  background: #fff;
+  color: #a72f35;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
 .admin-team-invite-form label {
   grid-column: 1 / -1;
   color: var(--admin-muted);
@@ -6958,6 +7027,9 @@ footer {
     gap: 9px;
   }
   .admin-team-invite-form {
+    grid-template-columns: 1fr;
+  }
+  .admin-team-create-form {
     grid-template-columns: 1fr;
   }
   .admin-team-invite-form label {

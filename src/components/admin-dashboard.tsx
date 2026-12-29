@@ -47,7 +47,13 @@ import {
   type PaymentMethodKey,
   type PaymentMethodSetting,
 } from "@/lib/payment-methods";
-import { inviteAdditionalAdmin } from "@/lib/admin-setup";
+import {
+  createAdminAccount,
+  deleteAdminAccount,
+  deleteClientAccount,
+  inviteAdditionalAdmin,
+  listManagedAccounts,
+} from "@/lib/admin-setup";
 import { sendBookingEmail } from "@/lib/booking-email";
 
 type AdminView =
@@ -57,7 +63,8 @@ type AdminView =
   | "schedule"
   | "payments"
   | "payment_methods"
-  | "admin_accounts";
+  | "admin_accounts"
+  | "users";
 type AccessState =
   | "checking"
   | "not_configured"
@@ -177,6 +184,7 @@ const navigation: { id: AdminView; label: string; icon: typeof LayoutDashboard }
   { id: "payments", label: "Payments", icon: CreditCard },
   { id: "payment_methods", label: "Payment Methods", icon: CreditCard },
   { id: "admin_accounts", label: "Admin Accounts", icon: UserPlus },
+  { id: "users", label: "Users", icon: UserRound },
 ];
 
 function isReserved(status: string) {
@@ -314,6 +322,17 @@ export function AdminDashboard() {
   const [showNewBooking, setShowNewBooking] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState("cash");
   const [adminInviteEmail, setAdminInviteEmail] = useState("");
+  const [adminCreateEmail, setAdminCreateEmail] = useState("");
+  const [adminCreatePassword, setAdminCreatePassword] = useState("");
+  const [managedAccounts, setManagedAccounts] = useState<
+    Array<{
+      id: string;
+      email: string;
+      createdAt: string;
+      lastSignInAt: string | null;
+      isAdmin: boolean;
+    }>
+  >([]);
   const [paymentMethodDrafts, setPaymentMethodDrafts] = useState<
     Partial<Record<PaymentMethodKey, PaymentMethodDraft>>
   >({});
@@ -322,6 +341,14 @@ export function AdminDashboard() {
   useEffect(() => {
     dataRef.current = data;
   }, [data]);
+
+  useEffect(() => {
+    if ((view === "admin_accounts" || view === "users") && session?.access_token) {
+      void loadManagedAccounts().catch((error: unknown) => {
+        setNotice(`Could not load accounts: ${errorText(error)}`);
+      });
+    }
+  }, [session, view]);
 
   useEffect(() => {
     const handleInstallPrompt = (event: Event) => {
@@ -1299,6 +1326,66 @@ export function AdminDashboard() {
     }
   }
 
+  async function createNewAdmin(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!session?.access_token) return;
+    setSaving(true);
+    setNotice("");
+    try {
+      const result = await createAdminAccount({
+        data: {
+          email: adminCreateEmail,
+          password: adminCreatePassword,
+          accessToken: session.access_token,
+        },
+      });
+      setAdminCreateEmail("");
+      setAdminCreatePassword("");
+      setNotice(`Administrator account created for ${result.email}.`);
+      await loadManagedAccounts();
+    } catch (error) {
+      setNotice(`Could not create administrator: ${errorText(error)}`);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function loadManagedAccounts() {
+    if (!session?.access_token) return;
+    const accounts = await listManagedAccounts({
+      data: { accessToken: session.access_token },
+    });
+    setManagedAccounts(accounts);
+  }
+
+  async function removeAdmin(userId: string) {
+    if (!session?.access_token || !window.confirm("Delete this administrator account?")) return;
+    setSaving(true);
+    try {
+      await deleteAdminAccount({ data: { userId, accessToken: session.access_token } });
+      setNotice("Administrator account deleted.");
+      await loadManagedAccounts();
+    } catch (error) {
+      setNotice(`Could not delete administrator: ${errorText(error)}`);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function removeClient(userId: string) {
+    if (!session?.access_token || !window.confirm("Delete this client account?")) return;
+    setSaving(true);
+    try {
+      await deleteClientAccount({ data: { userId, accessToken: session.access_token } });
+      setNotice("Client account deleted.");
+      await loadManagedAccounts();
+    } catch (error) {
+      setNotice(`Could not delete client account: ${errorText(error)}`);
+    } finally {
+      setSaving(false);
+    }
+  }
+
   function viewContent() {
     if (view === "admin_accounts") {
       return (
@@ -1330,6 +1417,107 @@ export function AdminDashboard() {
               {saving ? "Sending invitation…" : "Send admin invitation"}
             </button>
           </form>
+          <div className="admin-account-divider" />
+          <div className="admin-panel-heading">
+            <div>
+              <h3>Create administrator directly</h3>
+              <p>Create a signed-in administrator account immediately.</p>
+            </div>
+          </div>
+          <form className="admin-team-create-form" onSubmit={createNewAdmin}>
+            <label>
+              Administrator email
+              <input
+                type="email"
+                autoComplete="email"
+                required
+                value={adminCreateEmail}
+                disabled={saving}
+                onChange={(event) => setAdminCreateEmail(event.target.value)}
+              />
+            </label>
+            <label>
+              Temporary password
+              <input
+                type="password"
+                autoComplete="new-password"
+                required
+                minLength={8}
+                value={adminCreatePassword}
+                disabled={saving}
+                onChange={(event) => setAdminCreatePassword(event.target.value)}
+              />
+            </label>
+            <button className="admin-primary-action" type="submit" disabled={saving}>
+              <Plus size={16} /> Create administrator
+            </button>
+          </form>
+          <div className="admin-account-divider" />
+          <div className="admin-managed-account-list">
+            {managedAccounts
+              .filter((account) => account.isAdmin)
+              .map((account) => (
+                <div key={account.id}>
+                  <span>
+                    <strong>{account.email}</strong>
+                    <small>
+                      Added {new Date(account.createdAt).toLocaleDateString()} · Administrator
+                    </small>
+                  </span>
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => void removeAdmin(account.id)}
+                  >
+                    <Trash2 size={16} /> Delete
+                  </button>
+                </div>
+              ))}
+          </div>
+        </section>
+      );
+    }
+
+    if (view === "users") {
+      const clients = managedAccounts.filter((account) => !account.isAdmin);
+      return (
+        <section className="admin-panel admin-team-settings">
+          <div className="admin-panel-heading">
+            <div>
+              <h2>Users</h2>
+              <p>View and manage client accounts created through the website.</p>
+            </div>
+          </div>
+          {clients.length === 0 ? (
+            <div className="admin-empty-state">
+              <UserRound size={24} />
+              <strong>No client accounts</strong>
+              <span>Accounts created by customers will appear here.</span>
+            </div>
+          ) : (
+            <div className="admin-managed-account-list">
+              {clients.map((account) => (
+                <div key={account.id}>
+                  <span>
+                    <strong>{account.email}</strong>
+                    <small>
+                      Created {new Date(account.createdAt).toLocaleDateString()}
+                      {account.lastSignInAt
+                        ? ` · Last sign-in ${new Date(account.lastSignInAt).toLocaleDateString()}`
+                        : " · Never signed in"}
+                    </small>
+                  </span>
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => void removeClient(account.id)}
+                  >
+                    <Trash2 size={16} /> Delete
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </section>
       );
     }

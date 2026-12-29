@@ -52,6 +52,25 @@ async function sendAdminInvitationEmail(email: string, actionLink: string) {
   }
 }
 
+async function requireCurrentAdmin(accessToken: string) {
+  const supabase = await getAdminClient();
+  if (!supabase) throw new Error("Admin account management is not configured on the server.");
+
+  const { data: userData, error: userError } = await supabase.auth.getUser(accessToken);
+  if (userError || !userData.user) {
+    throw new Error("Your administrator session could not be verified. Sign in again.");
+  }
+
+  const { data: adminEntry, error: adminError } = await supabase
+    .from("admin_users")
+    .select("user_id")
+    .eq("user_id", userData.user.id)
+    .maybeSingle();
+  if (adminError) throw new Error(`Could not verify admin access: ${adminError.message}`);
+  if (!adminEntry) throw new Error("Admin access is required.");
+  return { supabase, userId: userData.user.id };
+}
+
 export const getInitialAdminSetupState = createServerFn({ method: "GET" }).handler(async () => {
   const supabase = await getAdminClient();
   const setupToken = process.env["ADMIN_SETUP_TOKEN"];
@@ -128,23 +147,9 @@ export const inviteAdditionalAdmin = createServerFn({ method: "POST" })
     }),
   )
   .handler(async ({ data }) => {
-    const supabase = await getAdminClient();
-    if (!supabase) throw new Error("Admin invitations are not configured on the server.");
-
-    const { data: userData, error: userError } = await supabase.auth.getUser(data.accessToken);
-    if (userError || !userData.user) {
-      throw new Error("Your administrator session could not be verified. Sign in again.");
-    }
-
-    const { data: adminEntry, error: adminError } = await supabase
-      .from("admin_users")
-      .select("user_id")
-      .eq("user_id", userData.user.id)
-      .maybeSingle();
-    if (adminError) throw new Error(`Could not verify admin access: ${adminError.message}`);
-    if (!adminEntry) throw new Error("Admin access is required to invite another administrator.");
-
-    if (userData.user.email?.toLowerCase() === data.email.toLowerCase()) {
+    const { supabase, userId } = await requireCurrentAdmin(data.accessToken);
+    const { data: currentUser } = await supabase.auth.admin.getUserById(userId);
+    if (currentUser.user?.email?.toLowerCase() === data.email.toLowerCase()) {
       throw new Error("Enter a different email address for the new administrator.");
     }
 
@@ -183,4 +188,95 @@ export const inviteAdditionalAdmin = createServerFn({ method: "POST" })
     }
 
     return { email: data.email };
+  });
+
+export const createAdminAccount = createServerFn({ method: "POST" })
+  .validator(
+    z.object({
+      email: z.string().trim().email().max(254),
+      password: z.string().min(8).max(128),
+      accessToken: z.string().min(20).max(4096),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const { supabase } = await requireCurrentAdmin(data.accessToken);
+    const { data: created, error } = await supabase.auth.admin.createUser({
+      email: data.email,
+      password: data.password,
+      email_confirm: true,
+    });
+    if (error) throw new Error(`Could not create the administrator: ${error.message}`);
+    if (!created.user) throw new Error("Supabase did not return the new administrator.");
+
+    const { error: grantError } = await supabase
+      .from("admin_users")
+      .insert({ user_id: created.user.id });
+    if (grantError) {
+      await supabase.auth.admin.deleteUser(created.user.id);
+      throw new Error(`Could not grant admin access: ${grantError.message}`);
+    }
+    return { email: data.email };
+  });
+
+export const deleteAdminAccount = createServerFn({ method: "POST" })
+  .validator(
+    z.object({
+      userId: z.string().uuid(),
+      accessToken: z.string().min(20).max(4096),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const { supabase, userId } = await requireCurrentAdmin(data.accessToken);
+    if (data.userId === userId) throw new Error("You cannot delete your own administrator account.");
+
+    const { error: removeError } = await supabase
+      .from("admin_users")
+      .delete()
+      .eq("user_id", data.userId);
+    if (removeError) throw new Error(`Could not remove administrator access: ${removeError.message}`);
+
+    const { error: deleteError } = await supabase.auth.admin.deleteUser(data.userId);
+    if (deleteError) throw new Error(`Could not delete the administrator account: ${deleteError.message}`);
+  });
+
+export const listManagedAccounts = createServerFn({ method: "POST" })
+  .validator(z.object({ accessToken: z.string().min(20).max(4096) }))
+  .handler(async ({ data }) => {
+    const { supabase } = await requireCurrentAdmin(data.accessToken);
+    const [{ data: authData, error: authError }, { data: adminRows, error: adminError }] =
+      await Promise.all([
+        supabase.auth.admin.listUsers({ page: 1, perPage: 1000 }),
+        supabase.from("admin_users").select("user_id"),
+      ]);
+    if (authError) throw new Error(`Could not load account users: ${authError.message}`);
+    if (adminError) throw new Error(`Could not load administrator accounts: ${adminError.message}`);
+    const adminIds = new Set((adminRows ?? []).map((row) => row.user_id));
+    return (authData.users ?? []).map((user) => ({
+      id: user.id,
+      email: user.email ?? "",
+      createdAt: user.created_at,
+      lastSignInAt: user.last_sign_in_at,
+      isAdmin: adminIds.has(user.id),
+    }));
+  });
+
+export const deleteClientAccount = createServerFn({ method: "POST" })
+  .validator(
+    z.object({
+      userId: z.string().uuid(),
+      accessToken: z.string().min(20).max(4096),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const { supabase } = await requireCurrentAdmin(data.accessToken);
+    const { data: adminEntry, error: adminError } = await supabase
+      .from("admin_users")
+      .select("user_id")
+      .eq("user_id", data.userId)
+      .maybeSingle();
+    if (adminError) throw new Error(`Could not verify the account type: ${adminError.message}`);
+    if (adminEntry) throw new Error("Administrator accounts must be deleted from Admin Accounts.");
+
+    const { error } = await supabase.auth.admin.deleteUser(data.userId);
+    if (error) throw new Error(`Could not delete the client account: ${error.message}`);
   });
