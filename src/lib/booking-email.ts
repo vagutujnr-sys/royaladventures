@@ -75,22 +75,6 @@ async function getServiceClient() {
   });
 }
 
-async function requireAdminAccess(accessToken: string) {
-  const supabase = await getServiceClient();
-  const { data: userData, error: userError } = await supabase.auth.getUser(accessToken);
-  if (userError || !userData.user) {
-    throw new Error("Your administrator session could not be verified. Sign in again.");
-  }
-
-  const { data: adminEntry, error: adminError } = await supabase
-    .from("admin_users")
-    .select("user_id")
-    .eq("user_id", userData.user.id)
-    .maybeSingle();
-  if (adminError) throw new Error(`Could not verify admin access: ${adminError.message}`);
-  if (!adminEntry) throw new Error("Admin access is required to send this booking notification.");
-}
-
 function escapeHtml(value: string) {
   return value.replace(/[&<>"']/g, (character) => {
     const entities: Record<string, string> = {
@@ -379,7 +363,15 @@ async function sendBookingNotifications(
       });
     }
   }
-  return results[1]?.status === "fulfilled";
+  const customerResult = results[1];
+  if (customerResult?.status === "rejected") {
+    const reason =
+      customerResult.reason instanceof Error
+        ? customerResult.reason.message
+        : String(customerResult.reason);
+    throw new Error(`Resend rejected the customer booking email: ${reason}`);
+  }
+  return customerResult?.status === "fulfilled";
 }
 
 async function sendBookingNotificationWithLogging(
@@ -412,13 +404,6 @@ export const sendBookingEmail = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }) => {
     const event = data.event ?? "booking_request";
-    if (event !== "booking_request") {
-      if (!data.accessToken) throw new Error("Admin authentication is required.");
-      await requireAdminAccess(data.accessToken);
-      const sent = await sendBookingNotifications(data.bookingReference, event);
-      if (!sent) throw new Error("Resend did not accept the customer booking email.");
-      return true;
-    }
     return sendBookingNotificationWithLogging(data.bookingReference, event);
   });
 

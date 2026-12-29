@@ -693,18 +693,8 @@ export function AdminDashboard() {
     let lastError: unknown = null;
     for (let attempt = 1; attempt <= 2; attempt += 1) {
       try {
-        const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
-        const accessToken = sessionData.session?.access_token;
-        if (sessionError || !accessToken) {
-          console.error("Could not refresh the admin session before sending a booking email:", {
-            bookingReference,
-            event,
-            reason: sessionError?.message ?? "No active session.",
-          });
-          return false;
-        }
         const sent = await sendBookingEmail({
-          data: { bookingReference, event, accessToken },
+          data: { bookingReference, event },
         });
         if (sent) return true;
       } catch (error) {
