@@ -302,6 +302,7 @@ export function AdminDashboard() {
   const inventoryImageDraftsRef = useRef<Record<string, InventoryImageDraft>>({});
   const [fulfillmentDrafts, setFulfillmentDrafts] = useState<Record<string, FulfillmentDraft>>({});
   const [view, setView] = useState<AdminView>("overview");
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [bookingStatus, setBookingStatus] = useState("all");
   const [inventoryQuery, setInventoryQuery] = useState("");
@@ -2861,7 +2862,26 @@ export function AdminDashboard() {
 
   return (
     <div className="admin-preview">
-      <aside className="admin-sidebar" aria-label="Admin navigation">
+      {mobileNavOpen && (
+        <button
+          type="button"
+          className="admin-mobile-nav-backdrop"
+          aria-label="Close admin navigation"
+          onClick={() => setMobileNavOpen(false)}
+        />
+      )}
+      <aside
+        className={`admin-sidebar ${mobileNavOpen ? "is-mobile-open" : ""}`}
+        aria-label="Admin navigation"
+      >
+        <button
+          type="button"
+          className="admin-mobile-nav-close"
+          aria-label="Close admin navigation"
+          onClick={() => setMobileNavOpen(false)}
+        >
+          <X size={20} />
+        </button>
         <a className="admin-brand" href="/" aria-label="Royal Adventures Cayman website">
           <img src={logo} alt="Royal Adventures Cayman" />
         </a>
@@ -2874,6 +2894,7 @@ export function AdminDashboard() {
               onClick={() => {
                 setView(item.id);
                 setNotice("");
+                setMobileNavOpen(false);
               }}
             >
               <item.icon size={18} />
@@ -2900,6 +2921,15 @@ export function AdminDashboard() {
       </aside>
       <div className="admin-workspace">
         <header className="admin-topbar">
+          <button
+            type="button"
+            className="admin-mobile-menu-button"
+            aria-label="Open admin navigation"
+            aria-expanded={mobileNavOpen}
+            onClick={() => setMobileNavOpen(true)}
+          >
+            <LayoutDashboard size={21} />
+          </button>
           <div className="admin-breadcrumb">
             <Home size={21} />
             <strong>

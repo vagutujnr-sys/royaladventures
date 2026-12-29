@@ -4831,6 +4831,11 @@ footer {
   background: var(--admin-bg);
   color: var(--admin-ink);
 }
+.admin-mobile-menu-button,
+.admin-mobile-nav-close,
+.admin-mobile-nav-backdrop {
+  display: none;
+}
 .admin-sidebar {
   position: sticky;
   z-index: 4;
@@ -5486,12 +5491,55 @@ footer {
   .admin-preview {
     display: block;
   }
+  .admin-mobile-menu-button {
+    display: grid;
+    width: 40px;
+    height: 40px;
+    flex: 0 0 auto;
+    place-items: center;
+    border: 0;
+    border-radius: 10px;
+    background: #e8f1ff;
+    color: #10274d;
+  }
+  .admin-mobile-nav-backdrop {
+    position: fixed;
+    z-index: 79;
+    display: block;
+    inset: 0;
+    border: 0;
+    background: rgba(3, 20, 44, 0.58);
+    backdrop-filter: blur(3px);
+  }
   .admin-sidebar {
-    position: relative;
-    width: 100%;
-    min-height: 0;
-    padding: 8px 14px 10px;
-    border-bottom: 0;
+    position: fixed;
+    z-index: 80;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: min(286px, calc(100vw - 52px));
+    min-height: 100dvh;
+    overflow-y: auto;
+    transform: translateX(-105%);
+    padding: 22px 16px 18px;
+    transition: transform 220ms ease;
+  }
+  .admin-sidebar.is-mobile-open {
+    transform: translateX(0);
+  }
+  .admin-mobile-nav-close {
+    position: absolute;
+    z-index: 2;
+    top: 14px;
+    right: 14px;
+    display: grid;
+    width: 36px;
+    height: 36px;
+    place-items: center;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.12);
+    color: #fff;
   }
   .admin-sidebar::before,
   .admin-sidebar::after,
@@ -5500,37 +5548,43 @@ footer {
   }
   .admin-brand {
     justify-content: flex-start;
-    margin: 0 0 5px;
+    margin: 0 42px 18px 4px;
   }
   .admin-brand img {
-    width: 145px;
-    height: 68px;
+    width: 170px;
+    height: 95px;
   }
   .admin-nav {
-    display: flex;
-    overflow-x: auto;
-    gap: 5px;
-    padding-bottom: 2px;
+    display: grid;
+    gap: 6px;
   }
   .admin-nav button {
-    width: auto;
-    min-height: 41px;
-    flex: none;
+    width: 100%;
+    min-height: 48px;
     gap: 8px;
-    padding-inline: 10px;
-    font-size: 13px;
+    padding-inline: 14px;
+    font-size: 14px;
   }
   .admin-nav button > svg {
     width: 18px;
     height: 18px;
   }
   .admin-nav-count {
-    display: none;
+    display: grid;
+    margin-left: auto;
   }
   .admin-topbar {
     position: static;
     min-height: 60px;
     padding-inline: 16px;
+  }
+  .admin-breadcrumb {
+    min-width: 0;
+  }
+  .admin-breadcrumb strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .admin-topbar-actions {
     gap: 8px;
@@ -5637,6 +5691,17 @@ footer {
   .admin-topbar {
     gap: 8px;
     padding-inline: 11px;
+  }
+  .admin-topbar-actions .admin-install-button {
+    width: 40px;
+    min-width: 40px;
+    padding: 0;
+    justify-content: center;
+    font-size: 0;
+  }
+  .admin-topbar-actions .admin-install-button svg {
+    width: 18px;
+    height: 18px;
   }
   .admin-breadcrumb {
     gap: 7px;
