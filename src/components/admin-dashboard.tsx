@@ -28,6 +28,7 @@ import {
   UserPlus,
   Waves,
   X,
+  ChevronLeft,
 } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
 import logo from "@/assets/logo.png";
@@ -74,6 +75,29 @@ type FulfillmentDraft = {
 type InventoryImageDraft = { file: File; previewUrl: string };
 type PaymentMethodDraft = Partial<Omit<PaymentMethodSetting, "method">>;
 const ADMIN_PAGE_SIZE = 6;
+
+function calendarDateKey(date: Date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(
+    date.getDate(),
+  ).padStart(2, "0")}`;
+}
+
+function monthGrid(month: Date) {
+  const first = new Date(month.getFullYear(), month.getMonth(), 1);
+  const gridStart = new Date(first);
+  gridStart.setDate(first.getDate() - first.getDay());
+  return Array.from({ length: 42 }, (_, index) => {
+    const date = new Date(gridStart);
+    date.setDate(gridStart.getDate() + index);
+    return date;
+  });
+}
+
+type ScheduleEvent = {
+  booking: AdminBooking;
+  side: "dropoff" | "pickup";
+  scheduledAt: string;
+};
 
 type InstallPromptEvent = Event & {
   prompt: () => Promise<void>;
@@ -281,6 +305,9 @@ export function AdminDashboard() {
   const [bookingPage, setBookingPage] = useState(1);
   const [inventoryPage, setInventoryPage] = useState(1);
   const [schedulePage, setSchedulePage] = useState(1);
+  const [scheduleMonth, setScheduleMonth] = useState(
+    () => new Date(new Date().getFullYear(), new Date().getMonth(), 1),
+  );
   const [paymentPage, setPaymentPage] = useState(1);
   const [notice, setNotice] = useState("");
   const [selectedBookingId, setSelectedBookingId] = useState<string | null>(null);
@@ -627,6 +654,41 @@ export function AdminDashboard() {
         (scheduleStatus === "all" || booking.status === scheduleStatus),
     );
   }, [data.bookings, scheduleQuery, scheduleStatus]);
+
+  const scheduleEvents = useMemo<ScheduleEvent[]>(
+    () =>
+      filteredSchedule
+        .flatMap((booking) =>
+          (["dropoff", "pickup"] as const).map((side) => ({
+            booking,
+            side,
+            scheduledAt: booking[side].scheduledAt,
+          })),
+        )
+        .sort((left, right) => {
+          const leftTime = Date.parse(left.scheduledAt);
+          const rightTime = Date.parse(right.scheduledAt);
+          return leftTime - rightTime;
+        }),
+    [filteredSchedule],
+  );
+
+  const scheduleGrid = useMemo(() => monthGrid(scheduleMonth), [scheduleMonth]);
+  const scheduleEventsByDate = useMemo(() => {
+    const events = new Map<string, ScheduleEvent[]>();
+    scheduleEvents.forEach((event) => {
+      const key = calendarDateKey(new Date(event.scheduledAt));
+      events.set(key, [...(events.get(key) ?? []), event]);
+    });
+    return events;
+  }, [scheduleEvents]);
+  const upcomingScheduleEvents = useMemo(() => {
+    const now = Date.now();
+    return scheduleEvents
+      .filter((event) => Date.parse(event.scheduledAt) >= now)
+      .sort((left, right) => Date.parse(left.scheduledAt) - Date.parse(right.scheduledAt))
+      .slice(0, 4);
+  }, [scheduleEvents]);
   const bookingPageCount = Math.max(1, Math.ceil(filteredBookings.length / ADMIN_PAGE_SIZE));
   const inventoryPageCount = Math.max(1, Math.ceil(filteredInventory.length / ADMIN_PAGE_SIZE));
   const paymentPageCount = Math.max(1, Math.ceil(filteredPayments.length / ADMIN_PAGE_SIZE));
@@ -1767,6 +1829,146 @@ export function AdminDashboard() {
     if (view === "schedule") {
       return (
         <section className="admin-schedule-list">
+          <div className="admin-panel admin-schedule-calendar">
+            <div className="admin-calendar-header">
+              <div>
+                <h2>
+                  {scheduleMonth.toLocaleDateString("en-US", {
+                    month: "long",
+                    year: "numeric",
+                  })}
+                </h2>
+                <p>All drop-offs and pickups across every booking.</p>
+              </div>
+              <div className="admin-calendar-controls">
+                <button
+                  type="button"
+                  aria-label="Previous month"
+                  onClick={() =>
+                    setScheduleMonth(
+                      (current) => new Date(current.getFullYear(), current.getMonth() - 1, 1),
+                    )
+                  }
+                >
+                  <ChevronLeft size={18} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setScheduleMonth(new Date(new Date().getFullYear(), new Date().getMonth(), 1))
+                  }
+                >
+                  Today
+                </button>
+                <button
+                  type="button"
+                  aria-label="Next month"
+                  onClick={() =>
+                    setScheduleMonth(
+                      (current) => new Date(current.getFullYear(), current.getMonth() + 1, 1),
+                    )
+                  }
+                >
+                  <ChevronRight size={18} />
+                </button>
+              </div>
+            </div>
+            <div className="admin-calendar-weekdays" aria-hidden="true">
+              {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day) => (
+                <span key={day}>{day}</span>
+              ))}
+            </div>
+            <div className="admin-calendar-grid">
+              {scheduleGrid.map((date) => {
+                const dateKey = calendarDateKey(date);
+                const dayEvents = scheduleEventsByDate.get(dateKey) ?? [];
+                const isCurrentMonth = date.getMonth() === scheduleMonth.getMonth();
+                const isToday = dateKey === calendarDateKey(new Date());
+                return (
+                  <div
+                    className={`admin-calendar-day ${isCurrentMonth ? "" : "is-outside"} ${
+                      isToday ? "is-today" : ""
+                    }`}
+                    key={dateKey}
+                  >
+                    <span className="admin-calendar-date">{date.getDate()}</span>
+                    <div className="admin-calendar-events">
+                      {dayEvents.slice(0, 3).map((event) => (
+                        <button
+                          type="button"
+                          className={`admin-calendar-event event-${event.side}`}
+                          key={`${event.booking.id}-${event.side}`}
+                          onClick={() => {
+                            setSelectedBookingId(event.booking.id);
+                          }}
+                        >
+                          <strong>
+                            {event.side === "dropoff" ? "Drop" : "Pick"} ·{" "}
+                            {new Date(event.scheduledAt).toLocaleTimeString("en-US", {
+                              hour: "numeric",
+                              minute: "2-digit",
+                            })}
+                          </strong>
+                          <span>{event.booking.customer.name}</span>
+                        </button>
+                      ))}
+                      {dayEvents.length > 3 && (
+                        <span className="admin-calendar-more">+{dayEvents.length - 3} more</span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {upcomingScheduleEvents.length > 0 && (
+            <div className="admin-panel admin-upcoming-schedule">
+              <div className="admin-panel-heading">
+                <div>
+                  <h2>Closest upcoming</h2>
+                  <p>Next handoffs, sorted by scheduled time.</p>
+                </div>
+              </div>
+              <div className="admin-upcoming-list">
+                {upcomingScheduleEvents.map((event) => (
+                  <button
+                    type="button"
+                    key={`${event.booking.id}-${event.side}-upcoming`}
+                    onClick={() => setSelectedBookingId(event.booking.id)}
+                  >
+                    <span
+                      className={`admin-upcoming-icon ${
+                        event.side === "dropoff" ? "attention-blue" : "attention-amber"
+                      }`}
+                    >
+                      {event.side === "dropoff" ? (
+                        <ArrowDownRight size={16} />
+                      ) : (
+                        <ArrowUpRight size={16} />
+                      )}
+                    </span>
+                    <span>
+                      <strong>
+                        {event.side === "dropoff" ? "Drop-off" : "Pick-up"} ·{" "}
+                        {event.booking.customer.name}
+                      </strong>
+                      <small>
+                        {event.booking.id} ·{" "}
+                        {new Date(event.scheduledAt).toLocaleString("en-US", {
+                          month: "short",
+                          day: "numeric",
+                          hour: "numeric",
+                          minute: "2-digit",
+                        })}
+                      </small>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div className="admin-panel admin-schedule-filters">
             <div className="admin-panel-heading">
               <div>

@@ -5605,6 +5605,34 @@ footer {
     max-width: none;
   }
 }
+@media (max-width: 760px) {
+  .admin-calendar-header {
+    align-items: flex-start;
+  }
+  .admin-calendar-header h2 {
+    font-size: 18px;
+  }
+  .admin-calendar-header p {
+    max-width: 220px;
+  }
+  .admin-calendar-day {
+    min-height: 88px;
+    padding: 4px;
+  }
+  .admin-calendar-event span,
+  .admin-calendar-more {
+    display: none;
+  }
+  .admin-calendar-event {
+    padding: 4px;
+  }
+  .admin-calendar-event strong {
+    font-size: 8px;
+  }
+  .admin-upcoming-list {
+    grid-template-columns: 1fr;
+  }
+}
 @media (max-width: 480px) {
   .admin-topbar {
     gap: 8px;
@@ -5830,6 +5858,189 @@ footer {
 }
 .admin-schedule-filters {
   padding: 18px;
+}
+.admin-schedule-calendar {
+  overflow: hidden;
+  padding: 0;
+}
+.admin-calendar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 20px;
+  border-bottom: 1px solid #dce5f1;
+}
+.admin-calendar-header h2,
+.admin-upcoming-schedule h2 {
+  margin: 0;
+  color: #10274d;
+  font-family: var(--font-heading);
+  font-size: 22px;
+}
+.admin-calendar-header p,
+.admin-upcoming-schedule p {
+  margin: 4px 0 0;
+  color: #6f829a;
+  font-size: 13px;
+}
+.admin-calendar-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.admin-calendar-controls button {
+  display: grid;
+  min-width: 36px;
+  min-height: 36px;
+  place-items: center;
+  border: 1px solid #cfdaea;
+  border-radius: 8px;
+  background: #fff;
+  color: #10274d;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.admin-calendar-controls button:hover {
+  background: #edf3fa;
+}
+.admin-calendar-weekdays,
+.admin-calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.admin-calendar-weekdays {
+  background: #f5f8fc;
+  border-bottom: 1px solid #dce5f1;
+}
+.admin-calendar-weekdays span {
+  padding: 9px 8px;
+  color: #6f829a;
+  font-size: 11px;
+  font-weight: 800;
+  text-align: center;
+  text-transform: uppercase;
+}
+.admin-calendar-day {
+  min-width: 0;
+  min-height: 112px;
+  padding: 7px;
+  border-right: 1px solid #e3eaf3;
+  border-bottom: 1px solid #e3eaf3;
+  background: #fff;
+}
+.admin-calendar-day:nth-child(7n) {
+  border-right: 0;
+}
+.admin-calendar-day.is-outside {
+  background: #f8fafc;
+  color: #a2adba;
+}
+.admin-calendar-day.is-today {
+  box-shadow: inset 0 0 0 2px #087e8b;
+}
+.admin-calendar-date {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border-radius: 50%;
+  color: #273f63;
+  font-size: 12px;
+  font-weight: 800;
+}
+.is-today .admin-calendar-date {
+  background: #087e8b;
+  color: #fff;
+}
+.admin-calendar-events {
+  display: grid;
+  gap: 4px;
+  margin-top: 5px;
+}
+.admin-calendar-event {
+  min-width: 0;
+  overflow: hidden;
+  padding: 5px 6px;
+  border: 0;
+  border-left: 3px solid #087e8b;
+  border-radius: 5px;
+  background: #e8f5f6;
+  color: #10274d;
+  text-align: left;
+  cursor: pointer;
+}
+.admin-calendar-event.event-pickup {
+  border-left-color: #d29539;
+  background: #fff5df;
+}
+.admin-calendar-event strong,
+.admin-calendar-event span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.admin-calendar-event strong {
+  font-size: 10px;
+}
+.admin-calendar-event span {
+  font-size: 9px;
+}
+.admin-calendar-more {
+  color: #5d7189;
+  font-size: 10px;
+  font-weight: 700;
+}
+.admin-upcoming-schedule {
+  padding: 18px;
+}
+.admin-upcoming-list {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+.admin-upcoming-list button {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid #dce5f1;
+  border-radius: 10px;
+  background: #fff;
+  color: #10274d;
+  text-align: left;
+  cursor: pointer;
+}
+.admin-upcoming-icon {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 50%;
+}
+.admin-upcoming-list button > span:last-child {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+.admin-upcoming-list strong,
+.admin-upcoming-list small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.admin-upcoming-list strong {
+  font-size: 12px;
+}
+.admin-upcoming-list small {
+  color: #6f829a;
+  font-size: 10px;
 }
 .admin-schedule-filters .admin-panel-heading {
   margin-bottom: 12px;
