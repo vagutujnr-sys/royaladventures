@@ -6961,6 +6961,30 @@ footer {
   margin: 24px 0;
   background: #dce5f1;
 }
+.admin-password-dialog {
+  width: min(440px, calc(100vw - 32px));
+}
+.admin-password-form {
+  display: grid;
+  gap: 14px;
+  margin-top: 18px;
+}
+.admin-password-form label {
+  display: grid;
+  gap: 7px;
+  color: #10274d;
+  font-size: 13px;
+  font-weight: 700;
+}
+.admin-password-form input {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid #cfdaea;
+  border-radius: 8px;
+  background: #fff;
+  color: #10274d;
+  font: inherit;
+}
 .admin-managed-account-list {
   display: grid;
   gap: 8px;

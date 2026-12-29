@@ -325,6 +325,9 @@ export function AdminDashboard() {
   const [adminInviteEmail, setAdminInviteEmail] = useState("");
   const [adminCreateEmail, setAdminCreateEmail] = useState("");
   const [adminCreatePassword, setAdminCreatePassword] = useState("");
+  const [passwordDialogOpen, setPasswordDialogOpen] = useState(false);
+  const [passwordUpdateValue, setPasswordUpdateValue] = useState("");
+  const [passwordConfirmValue, setPasswordConfirmValue] = useState("");
   const [managedAccounts, setManagedAccounts] = useState<
     Array<{
       id: string;
@@ -1385,6 +1388,32 @@ export function AdminDashboard() {
     } finally {
       setSaving(false);
     }
+
+    async function updateCurrentAdminPassword(event: FormEvent<HTMLFormElement>) {
+      event.preventDefault();
+      if (!supabase) return;
+      if (passwordUpdateValue !== passwordConfirmValue) {
+        setNotice("The new passwords do not match.");
+        return;
+      }
+      if (passwordUpdateValue.length < 8) {
+        setNotice("The new password must contain at least 8 characters.");
+        return;
+      }
+      setSaving(true);
+      try {
+        const { error } = await supabase.auth.updateUser({ password: passwordUpdateValue });
+        if (error) throw error;
+        setPasswordDialogOpen(false);
+        setPasswordUpdateValue("");
+        setPasswordConfirmValue("");
+        setNotice("Your administrator password was updated.");
+      } catch (error) {
+        setNotice(`Could not update password: ${errorText(error)}`);
+      } finally {
+        setSaving(false);
+      }
+    }
   }
 
   function viewContent() {
@@ -1465,13 +1494,23 @@ export function AdminDashboard() {
                       Added {new Date(account.createdAt).toLocaleDateString()} · Administrator
                     </small>
                   </span>
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={() => void removeAdmin(account.id)}
-                  >
-                    <Trash2 size={16} /> Delete
-                  </button>
+                  {account.id === session?.user.id ? (
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => setPasswordDialogOpen(true)}
+                    >
+                      Update password
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => void removeAdmin(account.id)}
+                    >
+                      <Trash2 size={16} /> Delete
+                    </button>
+                  )}
                 </div>
               ))}
           </div>
@@ -3191,6 +3230,63 @@ export function AdminDashboard() {
               Approval checks availability before reserving gear. Only unpaid requests awaiting
               review can be permanently deleted.
             </p>
+          </section>
+        </div>
+      )}
+      {passwordDialogOpen && (
+        <div
+          className="admin-modal-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setPasswordDialogOpen(false);
+          }}
+        >
+          <section
+            className="admin-detail-dialog admin-password-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="admin-password-title"
+          >
+            <div className="admin-detail-heading">
+              <div>
+                <p className="admin-eyebrow">Administrator security</p>
+                <h2 id="admin-password-title">Update password</h2>
+              </div>
+              <button
+                type="button"
+                className="admin-close-button"
+                aria-label="Close password update"
+                onClick={() => setPasswordDialogOpen(false)}
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <form className="admin-password-form" onSubmit={updateCurrentAdminPassword}>
+              <label>
+                New password
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={8}
+                  required
+                  value={passwordUpdateValue}
+                  onChange={(event) => setPasswordUpdateValue(event.target.value)}
+                />
+              </label>
+              <label>
+                Confirm new password
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={8}
+                  required
+                  value={passwordConfirmValue}
+                  onChange={(event) => setPasswordConfirmValue(event.target.value)}
+                />
+              </label>
+              <button className="admin-primary-action" type="submit" disabled={saving}>
+                {saving ? "Updating…" : "Update password"}
+              </button>
+            </form>
           </section>
         </div>
       )}
