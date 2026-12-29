@@ -10,7 +10,7 @@ export const Route = createFileRoute("/mobile")({
         content: "Your bookings, delivery schedule and payment status.",
       },
       { name: "theme-color", content: "#0b2942" },
-      { name: "apple-mobile-web-app-capable", content: "yes" },
+      { name: "mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-status-bar-style", content: "black-translucent" },
       { name: "apple-mobile-web-app-title", content: "Adventures Cayman" },
     ],

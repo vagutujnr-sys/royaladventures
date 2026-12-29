@@ -667,6 +667,10 @@ export function AdminDashboard() {
       return true;
     } catch (error) {
       const message = errorText(error);
+      console.error("Admin booking action failed:", {
+        message,
+        error,
+      });
       try {
         const currentData = await loadData();
         setData(currentData.dashboard);
