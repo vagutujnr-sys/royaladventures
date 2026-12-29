@@ -2,6 +2,7 @@ import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
 import { z } from "zod";
 
 const OPERATIONS_EMAIL = "adventures@royaladventurescayman.com";
+const LOGO_URL = "https://royaladventurescayman.com/logo.png";
 const bookingReferenceSchema = z.string().regex(/^RA-[A-F0-9]{8}$/);
 const notificationEventSchema = z.enum([
   "booking_request",
@@ -81,10 +82,10 @@ function buildHtmlEmail(heading: string, intro: string, details: EmailDetails, f
     )
     .join("");
 
-  return `<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>${escapeHtml(heading)}</title></head><body style="margin:0;padding:24px 12px;background-color:#f3f6f8;font-family:Arial,Helvetica,sans-serif;"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;"><tr><td align="center"><table role="presentation" width="600" cellspacing="0" cellpadding="0" style="width:100%;max-width:600px;border-collapse:collapse;background:#ffffff;border-radius:12px;overflow:hidden;"><tr><td align="center" style="padding:24px;background:#0b2942;"><a href="https://royaladventurescayman.com" style="color:#ffffff;font-size:18px;font-weight:bold;text-decoration:none;">Royal Adventures Cayman</a></td></tr><tr><td style="padding:28px 24px 12px;"><h1 style="margin:0 0 12px;color:#0b2942;font-size:24px;line-height:1.25;">${escapeHtml(heading)}</h1><p style="margin:0;color:#374151;font-size:15px;line-height:1.6;">${escapeHtml(intro)}</p></td></tr><tr><td style="padding:12px 24px 20px;"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;border:1px solid #e5e7eb;">${rows}</table></td></tr><tr><td style="padding:0 24px 24px;color:#374151;font-size:14px;line-height:1.6;"><p style="margin:0 0 16px;">${escapeHtml(footer)}</p><a href="https://royaladventurescayman.com" style="color:#087e8b;font-weight:bold;text-decoration:none;">Visit Royal Adventures Cayman</a></td></tr><tr><td align="center" style="padding:16px;background:#f3f6f8;color:#6b7280;font-size:12px;">Royal Adventures Cayman</td></tr></table></td></tr></table></body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>${escapeHtml(heading)}</title></head><body style="margin:0;padding:24px 12px;background:#f3f6f8;font-family:Arial,Helvetica,sans-serif;color:#374151;"><div style="display:none;max-height:0;overflow:hidden;opacity:0;">Royal Adventures Cayman booking update</div><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;"><tr><td align="center"><table role="presentation" width="600" cellspacing="0" cellpadding="0" style="width:100%;max-width:600px;border-collapse:collapse;background:#ffffff;border-radius:14px;overflow:hidden;box-shadow:0 8px 24px rgba(11,41,66,0.12);"><tr><td align="center" style="padding:22px 24px;background:#0b2942;"><a href="https://royaladventurescayman.com" style="display:inline-block;text-decoration:none;"><img src="${LOGO_URL}" alt="Royal Adventures Cayman" width="180" style="display:block;width:180px;max-width:100%;height:auto;border:0;"></a></td></tr><tr><td style="padding:30px 24px 10px;"><div style="height:4px;width:52px;margin-bottom:18px;border-radius:999px;background:#087e8b;"></div><h1 style="margin:0 0 12px;color:#0b2942;font-size:26px;line-height:1.25;">${escapeHtml(heading)}</h1><p style="margin:0;font-size:15px;line-height:1.7;">${escapeHtml(intro)}</p></td></tr><tr><td style="padding:14px 24px 22px;"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;border:1px solid #dbe4ea;border-radius:10px;overflow:hidden;">${rows}</table></td></tr><tr><td style="padding:0 24px 28px;font-size:14px;line-height:1.7;"><p style="margin:0 0 18px;">${escapeHtml(footer)}</p><a href="https://royaladventurescayman.com" style="display:inline-block;padding:11px 16px;border-radius:8px;background:#087e8b;color:#ffffff;font-weight:bold;text-decoration:none;">Visit Royal Adventures Cayman</a></td></tr><tr><td align="center" style="padding:18px 24px;background:#eaf2f4;color:#536b78;font-size:12px;line-height:1.5;"><strong style="color:#0b2942;">Royal Adventures Cayman</strong><br>Grand Cayman, Cayman Islands</td></tr></table></td></tr></table></body></html>`;
 }
 
-async function sendPhpMailerEmail(
+async function sendResendEmail(
   bookingReference: string,
   kind: "customer" | "operations",
   event: z.infer<typeof notificationEventSchema>,
@@ -93,26 +94,29 @@ async function sendPhpMailerEmail(
   subject: string,
   html: string,
 ): Promise<void> {
-  const endpoint = process.env["PHP_MAILER_URL"]?.trim();
-  const token = process.env["PHP_MAILER_TOKEN"]?.trim();
-  if (!endpoint || !token) {
-    throw new Error("PHP_MAILER_URL and PHP_MAILER_TOKEN must be configured on the server.");
+  const apiKey = process.env["RESEND_API_KEY"]?.trim();
+  const from = process.env["RESEND_FROM_EMAIL"]?.trim();
+  if (!apiKey || !from) {
+    throw new Error("RESEND_API_KEY and RESEND_FROM_EMAIL must be configured on the server.");
   }
 
-  const response = await fetch(endpoint, {
+  const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${token}`,
+      Authorization: `Bearer ${apiKey}`,
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      bookingReference,
-      event,
-      kind,
+      from,
       to: recipient,
-      replyTo,
+      reply_to: replyTo,
       subject,
       html,
+      tags: [
+        { name: "booking_reference", value: bookingReference },
+        { name: "event", value: event },
+        { name: "recipient_type", value: kind },
+      ],
     }),
     signal: AbortSignal.timeout(10_000),
   });
@@ -129,16 +133,21 @@ async function sendPhpMailerEmail(
     const detail =
       typeof result === "object" &&
       result !== null &&
-      "error" in result &&
-      typeof result.error === "string"
-        ? result.error
+      "message" in result &&
+      typeof result.message === "string"
+        ? result.message
         : response.statusText || "The provider returned an unreadable error response.";
     throw new Error(
-      `PHP mailer rejected the ${kind} booking email (HTTP ${response.status}): ${detail}`,
+      `Resend rejected the ${kind} booking email (HTTP ${response.status}): ${detail}`,
     );
   }
-  if (typeof result !== "object" || result === null || !("ok" in result) || result.ok !== true) {
-    throw new Error("PHP mailer returned an invalid email response.");
+  if (
+    typeof result !== "object" ||
+    result === null ||
+    !("id" in result) ||
+    typeof result.id !== "string"
+  ) {
+    throw new Error("Resend returned an invalid email response.");
   }
 }
 
@@ -303,7 +312,7 @@ async function sendBookingNotifications(
     eventCopy.customerFooter,
   );
   const results = await Promise.allSettled([
-    sendPhpMailerEmail(
+    sendResendEmail(
       booking.reference,
       "operations",
       event,
@@ -312,7 +321,7 @@ async function sendBookingNotifications(
       eventCopy.operationsSubject,
       operationsHtml,
     ),
-    sendPhpMailerEmail(
+    sendResendEmail(
       booking.reference,
       "customer",
       event,
@@ -323,11 +332,10 @@ async function sendBookingNotifications(
     ),
   ]);
 
-  let allSent = true;
   for (const [index, result] of results.entries()) {
     const recipientType = index === 0 ? "operations" : "customer";
     if (result.status === "fulfilled") {
-      console.info("Booking email accepted by PHP mailer:", {
+      console.info("Booking email accepted by Resend:", {
         bookingReference: booking.reference,
         event,
         recipientType,
@@ -339,10 +347,9 @@ async function sendBookingNotifications(
         recipientType,
         reason: result.reason instanceof Error ? result.reason.message : String(result.reason),
       });
-      allSent = false;
     }
   }
-  return allSent;
+  return results.some((result) => result.status === "fulfilled");
 }
 
 async function sendBookingNotificationWithLogging(

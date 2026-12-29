@@ -18,8 +18,8 @@ export default defineConfig(({ command, mode }) => {
     process.env["PAYPAL_CLIENT_ID"] ||= adminEnv["PAYPAL_CLIENT_ID"] || "";
     process.env["PAYPAL_CLIENT_SECRET"] ||= adminEnv["PAYPAL_CLIENT_SECRET"] || "";
     process.env["PAYPAL_ENVIRONMENT"] ||= adminEnv["PAYPAL_ENVIRONMENT"] || "";
-    process.env["PHP_MAILER_URL"] ||= adminEnv["PHP_MAILER_URL"] || "";
-    process.env["PHP_MAILER_TOKEN"] ||= adminEnv["PHP_MAILER_TOKEN"] || "";
+    process.env["RESEND_API_KEY"] ||= adminEnv["RESEND_API_KEY"] || "";
+    process.env["RESEND_FROM_EMAIL"] ||= adminEnv["RESEND_FROM_EMAIL"] || "";
   }
 
   return {

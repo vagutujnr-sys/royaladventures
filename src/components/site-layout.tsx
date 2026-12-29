@@ -88,6 +88,17 @@ export function SiteLayout({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [menuOpen]);
 
+  if (pathname === "/mobile") {
+    return (
+      <>
+        <a className="skip-link" href="#main">
+          Skip to content
+        </a>
+        <main id="main">{children}</main>
+      </>
+    );
+  }
+
   if (pathname.startsWith("/admin")) {
     return (
       <>

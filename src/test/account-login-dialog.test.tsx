@@ -48,7 +48,11 @@ describe("Account login dialog", () => {
     );
   });
 
-  it("supports creating an account and checks that the passwords match", () => {
+  it("supports creating an account and checks that the passwords match", async () => {
+    const signUp = vi.fn().mockResolvedValue({ data: { session: null }, error: null });
+    getSupabaseBrowserClientMock.mockReturnValue({
+      auth: { signUp },
+    });
     render(<AccountLoginDialog open onOpenChange={vi.fn()} />);
 
     fireEvent.click(
@@ -93,8 +97,11 @@ describe("Account login dialog", () => {
       }),
     );
 
+    await waitFor(() => {
+      expect(signUp).toHaveBeenCalledOnce();
+    });
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Please contact the team to finish setting up your account.",
+      "Account created. Check your email to confirm your address",
     );
   });
 
@@ -136,8 +143,14 @@ describe("Account login dialog", () => {
     });
   });
 
-  it("does not grant staff access to a valid non-admin account", async () => {
+  it("opens the client account for a valid non-admin account", async () => {
     const signOut = vi.fn().mockResolvedValue({ error: null });
+    const originalAssign = window.location.assign;
+    const assign = vi.fn();
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: { assign },
+    });
     getSupabaseBrowserClientMock.mockReturnValue({
       auth: {
         signInWithPassword: vi.fn().mockResolvedValue({ error: null }),
@@ -159,9 +172,13 @@ describe("Account login dialog", () => {
       }),
     );
 
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      "This account does not have staff access.",
-    );
-    expect(signOut).toHaveBeenCalledOnce();
+    await waitFor(() => {
+      expect(assign).toHaveBeenCalledWith("/account");
+    });
+    expect(signOut).not.toHaveBeenCalled();
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: { assign: originalAssign },
+    });
   });
 });

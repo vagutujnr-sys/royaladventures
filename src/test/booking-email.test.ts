@@ -69,14 +69,14 @@ let bookingRecord: typeof booking;
 
 beforeEach(() => {
   bookingRecord = structuredClone(booking);
-  vi.stubEnv("PHP_MAILER_URL", "https://royaladventures.codemathphp.co.za/emailer/api.php");
-  vi.stubEnv("PHP_MAILER_TOKEN", "test-shared-token");
+  vi.stubEnv("RESEND_API_KEY", "test-resend-api-key");
+  vi.stubEnv("RESEND_FROM_EMAIL", "bookings@royaladventurescayman.com");
   vi.stubEnv("SUPABASE_URL", "https://project.supabase.co");
   vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service-role-key");
   vi.stubGlobal(
     "fetch",
     mailerFetchMock.mockImplementation(
-      async () => new Response(JSON.stringify({ ok: true }), { status: 200 }),
+      async () => new Response(JSON.stringify({ id: "email-123" }), { status: 200 }),
     ),
   );
 
@@ -106,7 +106,7 @@ afterEach(() => {
 });
 
 describe("sendBookingEmail", () => {
-  it("sends trusted booking and bank details through the authenticated PHP mailer", async () => {
+  it("sends trusted booking and bank details through Resend", async () => {
     const sent = await sendBookingEmail({ data: { bookingReference: "RA-A1B2C3D4" } });
 
     expect(sent).toBe(true);
@@ -121,20 +121,25 @@ describe("sendBookingEmail", () => {
     });
 
     expect(requests.map(({ url }) => url)).toEqual([
-      "https://royaladventures.codemathphp.co.za/emailer/api.php",
-      "https://royaladventures.codemathphp.co.za/emailer/api.php",
+      "https://api.resend.com/emails",
+      "https://api.resend.com/emails",
     ]);
     expect(requests.map(({ headers }) => headers.Authorization)).toEqual([
-      "Bearer test-shared-token",
-      "Bearer test-shared-token",
+      "Bearer test-resend-api-key",
+      "Bearer test-resend-api-key",
     ]);
     expect(requests.map(({ body }) => body["to"])).toEqual([
       "adventures@royaladventurescayman.com",
       "customer@example.com",
     ]);
+    expect(requests.map(({ body }) => body["from"])).toEqual([
+      "bookings@royaladventurescayman.com",
+      "bookings@royaladventurescayman.com",
+    ]);
     expect(requests[0]?.body["html"]).toContain("Island Bank");
     expect(requests[0]?.body["html"]).toContain("&lt;script&gt;");
     expect(requests[0]?.body["html"]).not.toContain("<script>");
+    expect(requests[0]?.body["html"]).toContain("https://royaladventurescayman.com/logo.png");
   });
 
   it("sends approval, payment, and cancellation notices to both recipients", async () => {
@@ -187,10 +192,10 @@ describe("sendBookingEmail", () => {
     expect(bodies[5]?.["subject"]).toBe("Your booking was cancelled");
   });
 
-  it("reports PHP mailer rejections as a failed best-effort notification", async () => {
+  it("reports Resend rejections as a failed best-effort notification", async () => {
     mailerFetchMock.mockImplementation(
       async () =>
-        new Response(JSON.stringify({ error: "PHP mail() could not queue the email." }), {
+        new Response(JSON.stringify({ message: "Resend rejected the email." }), {
           status: 502,
         }),
     );
@@ -200,5 +205,24 @@ describe("sendBookingEmail", () => {
 
     expect(sent).toBe(false);
     expect(console.error).toHaveBeenCalled();
+  });
+
+  it("reports success when either recipient email is accepted", async () => {
+    mailerFetchMock
+      .mockImplementationOnce(
+        async () =>
+          new Response(JSON.stringify({ message: "Resend rejected the email." }), {
+            status: 502,
+          }),
+      )
+      .mockImplementationOnce(
+        async () => new Response(JSON.stringify({ id: "email-123" }), { status: 200 }),
+      );
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const sent = await sendBookingEmail({ data: { bookingReference: "RA-A1B2C3D4" } });
+
+    expect(sent).toBe(true);
+    expect(console.error).toHaveBeenCalledTimes(1);
   });
 });

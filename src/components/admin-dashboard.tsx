@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import {
   ArrowDownRight,
   ArrowUpRight,
+  Bell,
   CalendarPlus,
   CalendarDays,
   CarFront,
@@ -9,6 +10,7 @@ import {
   Check,
   Clock3,
   CreditCard,
+  Download,
   Globe2,
   Home,
   LifeBuoy,
@@ -72,6 +74,44 @@ type FulfillmentDraft = {
 type InventoryImageDraft = { file: File; previewUrl: string };
 type PaymentMethodDraft = Partial<Omit<PaymentMethodSetting, "method">>;
 const ADMIN_PAGE_SIZE = 6;
+
+type InstallPromptEvent = Event & {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
+};
+
+function playAdminNotificationSound() {
+  const AudioContextClass =
+    window.AudioContext ??
+    (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!AudioContextClass) return;
+  const context = new AudioContextClass();
+  const oscillator = context.createOscillator();
+  const gain = context.createGain();
+  oscillator.type = "sine";
+  oscillator.frequency.setValueAtTime(880, context.currentTime);
+  gain.gain.setValueAtTime(0.0001, context.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.08, context.currentTime + 0.01);
+  gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + 0.22);
+  oscillator.connect(gain);
+  gain.connect(context.destination);
+  oscillator.start();
+  oscillator.stop(context.currentTime + 0.23);
+  oscillator.addEventListener("ended", () => void context.close());
+}
+
+function showAdminBrowserNotification(title: string, body: string) {
+  if (!("Notification" in window) || Notification.permission !== "granted") return;
+  const notification = new Notification(title, {
+    body,
+    icon: "/logo.png",
+    tag: "royal-adventures-admin",
+  });
+  notification.onclick = () => {
+    window.focus();
+    notification.close();
+  };
+}
 
 function AdminPagination({
   page,
@@ -205,6 +245,10 @@ function isDatabaseSetupError(error: unknown) {
 export function AdminDashboard() {
   const supabase = useMemo(() => getSupabaseBrowserClient(), []);
   const [data, setData] = useState<AdminDashboardData>({ inventory: [], bookings: [] });
+  const dataRef = useRef(data);
+  const [notificationPermission, setNotificationPermission] = useState<
+    NotificationPermission | "unsupported"
+  >("unsupported");
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethodSetting[]>([]);
   const [session, setSession] = useState<Session | null>(null);
   const [accessState, setAccessState] = useState<AccessState>("checking");
@@ -246,6 +290,63 @@ export function AdminDashboard() {
   const [paymentMethodDrafts, setPaymentMethodDrafts] = useState<
     Partial<Record<PaymentMethodKey, PaymentMethodDraft>>
   >({});
+  const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null);
+
+  useEffect(() => {
+    dataRef.current = data;
+  }, [data]);
+
+  useEffect(() => {
+    const handleInstallPrompt = (event: Event) => {
+      event.preventDefault();
+      setInstallPrompt(event as InstallPromptEvent);
+    };
+    const handleAppInstalled = () => setInstallPrompt(null);
+
+    window.addEventListener("beforeinstallprompt", handleInstallPrompt);
+    window.addEventListener("appinstalled", handleAppInstalled);
+    if ("serviceWorker" in navigator && import.meta.env.PROD) {
+      void navigator.serviceWorker.register("/sw.js").catch((error: unknown) => {
+        console.error("Could not register the admin service worker:", error);
+      });
+    }
+
+    return () => {
+      window.removeEventListener("beforeinstallprompt", handleInstallPrompt);
+      window.removeEventListener("appinstalled", handleAppInstalled);
+    };
+  }, []);
+
+  async function installAdminPwa() {
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    const choice = await installPrompt.userChoice;
+    if (choice.outcome === "accepted") setNotice("Royal Admin installation started.");
+    setInstallPrompt(null);
+  }
+
+  useEffect(() => {
+    if (!("Notification" in window)) {
+      setNotificationPermission("unsupported");
+    } else {
+      setNotificationPermission(Notification.permission);
+    }
+  }, []);
+
+  async function enableAdminNotifications() {
+    if (!("Notification" in window)) {
+      setNotice("Browser notifications are not supported here.");
+      return;
+    }
+    const permission = await Notification.requestPermission();
+    setNotificationPermission(permission);
+    if (permission === "granted") {
+      playAdminNotificationSound();
+      setNotice("Admin notifications are enabled.");
+    } else {
+      setNotice("Browser notification permission was not granted.");
+    }
+  }
 
   useEffect(
     () => () => {
@@ -369,6 +470,73 @@ export function AdminDashboard() {
       active = false;
     };
   }, [loadData, session, supabase]);
+
+  useEffect(() => {
+    if (!supabase || accessState !== "ready") return;
+    const client = supabase;
+    if (typeof client.channel !== "function") return;
+    const channel = client
+      .channel("admin-booking-events")
+      .on("postgres_changes", { event: "*", schema: "public", table: "bookings" }, (payload) => {
+        const current = payload.new as {
+          id?: string;
+          reference?: string;
+          status?: string;
+          payment_status?: string;
+        } | null;
+        if (!current) return;
+        const previous = dataRef.current.bookings.find(
+          (booking) => booking.databaseId === current.id,
+        );
+        const reference = current.reference ?? previous?.id ?? "A booking";
+        let title = "";
+        let body = "";
+
+        if (payload.eventType === "INSERT") {
+          title = "New booking request";
+          body = `${reference} was submitted and needs review.`;
+        } else if (
+          previous &&
+          previous.status !== current.status &&
+          current.status === "confirmed"
+        ) {
+          title = "Booking confirmed";
+          body = `${reference} was approved and reserved.`;
+        } else if (
+          previous &&
+          previous.payment.status !== current.payment_status &&
+          current.payment_status === "paid"
+        ) {
+          title = "Payment received";
+          body = `Payment was received for ${reference}.`;
+        } else if (
+          previous &&
+          previous.status !== current.status &&
+          current.status === "cancelled"
+        ) {
+          title = "Booking cancelled";
+          body = `${reference} was cancelled.`;
+        }
+
+        if (!title) return;
+        playAdminNotificationSound();
+        showAdminBrowserNotification(title, body);
+        setNotice(`${title}: ${body}`);
+        void loadData()
+          .then((nextData) => {
+            setData(nextData.dashboard);
+            setPaymentMethods(nextData.paymentMethods);
+          })
+          .catch((error: unknown) => {
+            console.error("Could not refresh realtime booking data:", errorText(error));
+          });
+      })
+      .subscribe();
+
+    return () => {
+      void client.removeChannel(channel);
+    };
+  }, [accessState, loadData, supabase]);
 
   const pendingCount = data.bookings.filter(
     (booking) => booking.status === "pending_review",
@@ -2305,6 +2473,16 @@ export function AdminDashboard() {
             </strong>
           </div>
           <div className="admin-topbar-actions">
+            {installPrompt && (
+              <button
+                className="admin-install-button"
+                type="button"
+                onClick={() => void installAdminPwa()}
+              >
+                <Download size={16} />
+                Install Royal Admin
+              </button>
+            )}
             {view === "bookings" && (
               <label className="admin-search">
                 <Search size={17} />
@@ -2323,6 +2501,24 @@ export function AdminDashboard() {
               <span />
               Online
             </span>
+            <button
+              className="admin-topbar-icon-button"
+              type="button"
+              onClick={() => void enableAdminNotifications()}
+              disabled={notificationPermission === "unsupported"}
+              aria-label={
+                notificationPermission === "granted"
+                  ? "Admin notifications enabled"
+                  : "Enable admin notifications"
+              }
+              title={
+                notificationPermission === "granted"
+                  ? "Admin notifications enabled"
+                  : "Enable browser notifications"
+              }
+            >
+              <Bell size={19} />
+            </button>
             <span className="admin-topbar-divider" aria-hidden="true" />
             <button
               className="admin-topbar-icon-button"

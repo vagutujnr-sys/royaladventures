@@ -11,11 +11,13 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AboutRouteImport } from './routes/about'
+import { Route as AccountRouteImport } from './routes/account'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as BoatsRouteImport } from './routes/boats'
 import { Route as ContactRouteImport } from './routes/contact'
 import { Route as ExploreCaymanRouteImport } from './routes/explore-cayman'
 import { Route as FaqsRouteImport } from './routes/faqs'
+import { Route as MobileRouteImport } from './routes/mobile'
 import { Route as PackagesRouteImport } from './routes/packages'
 import { Route as RentalGearRouteImport } from './routes/rental-gear'
 import { Route as AdminSetupRouteImport } from './routes/admin_.setup'
@@ -28,6 +30,11 @@ const IndexRoute = IndexRouteImport.update({
 const AboutRoute = AboutRouteImport.update({
   id: '/about',
   path: '/about',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AccountRoute = AccountRouteImport.update({
+  id: '/account',
+  path: '/account',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminRoute = AdminRouteImport.update({
@@ -55,6 +62,11 @@ const FaqsRoute = FaqsRouteImport.update({
   path: '/faqs',
   getParentRoute: () => rootRouteImport,
 } as any)
+const MobileRoute = MobileRouteImport.update({
+  id: '/mobile',
+  path: '/mobile',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PackagesRoute = PackagesRouteImport.update({
   id: '/packages',
   path: '/packages',
@@ -74,11 +86,13 @@ const AdminSetupRoute = AdminSetupRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/account': typeof AccountRoute
   '/admin': typeof AdminRoute
   '/boats': typeof BoatsRoute
   '/contact': typeof ContactRoute
   '/explore-cayman': typeof ExploreCaymanRoute
   '/faqs': typeof FaqsRoute
+  '/mobile': typeof MobileRoute
   '/packages': typeof PackagesRoute
   '/rental-gear': typeof RentalGearRoute
   '/admin/setup': typeof AdminSetupRoute
@@ -86,11 +100,13 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/account': typeof AccountRoute
   '/admin': typeof AdminRoute
   '/boats': typeof BoatsRoute
   '/contact': typeof ContactRoute
   '/explore-cayman': typeof ExploreCaymanRoute
   '/faqs': typeof FaqsRoute
+  '/mobile': typeof MobileRoute
   '/packages': typeof PackagesRoute
   '/rental-gear': typeof RentalGearRoute
   '/admin/setup': typeof AdminSetupRoute
@@ -99,11 +115,13 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/account': typeof AccountRoute
   '/admin': typeof AdminRoute
   '/boats': typeof BoatsRoute
   '/contact': typeof ContactRoute
   '/explore-cayman': typeof ExploreCaymanRoute
   '/faqs': typeof FaqsRoute
+  '/mobile': typeof MobileRoute
   '/packages': typeof PackagesRoute
   '/rental-gear': typeof RentalGearRoute
   '/admin_/setup': typeof AdminSetupRoute
@@ -113,11 +131,13 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/about'
+    | '/account'
     | '/admin'
     | '/boats'
     | '/contact'
     | '/explore-cayman'
     | '/faqs'
+    | '/mobile'
     | '/packages'
     | '/rental-gear'
     | '/admin/setup'
@@ -125,11 +145,13 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/about'
+    | '/account'
     | '/admin'
     | '/boats'
     | '/contact'
     | '/explore-cayman'
     | '/faqs'
+    | '/mobile'
     | '/packages'
     | '/rental-gear'
     | '/admin/setup'
@@ -137,11 +159,13 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/about'
+    | '/account'
     | '/admin'
     | '/boats'
     | '/contact'
     | '/explore-cayman'
     | '/faqs'
+    | '/mobile'
     | '/packages'
     | '/rental-gear'
     | '/admin_/setup'
@@ -150,11 +174,13 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AboutRoute: typeof AboutRoute
+  AccountRoute: typeof AccountRoute
   AdminRoute: typeof AdminRoute
   BoatsRoute: typeof BoatsRoute
   ContactRoute: typeof ContactRoute
   ExploreCaymanRoute: typeof ExploreCaymanRoute
   FaqsRoute: typeof FaqsRoute
+  MobileRoute: typeof MobileRoute
   PackagesRoute: typeof PackagesRoute
   RentalGearRoute: typeof RentalGearRoute
   AdminSetupRoute: typeof AdminSetupRoute
@@ -174,6 +200,13 @@ declare module '@tanstack/react-router' {
       path: '/about'
       fullPath: '/about'
       preLoaderRoute: typeof AboutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/account': {
+      id: '/account'
+      path: '/account'
+      fullPath: '/account'
+      preLoaderRoute: typeof AccountRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin': {
@@ -211,6 +244,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FaqsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/mobile': {
+      id: '/mobile'
+      path: '/mobile'
+      fullPath: '/mobile'
+      preLoaderRoute: typeof MobileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/packages': {
       id: '/packages'
       path: '/packages'
@@ -238,11 +278,13 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AboutRoute: AboutRoute,
+  AccountRoute: AccountRoute,
   AdminRoute: AdminRoute,
   BoatsRoute: BoatsRoute,
   ContactRoute: ContactRoute,
   ExploreCaymanRoute: ExploreCaymanRoute,
   FaqsRoute: FaqsRoute,
+  MobileRoute: MobileRoute,
   PackagesRoute: PackagesRoute,
   RentalGearRoute: RentalGearRoute,
   AdminSetupRoute: AdminSetupRoute,

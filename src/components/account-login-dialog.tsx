@@ -50,7 +50,47 @@ export function AccountLoginDialog({
         setNotice("Passwords do not match.");
         return;
       }
-      setNotice("Please contact the team to finish setting up your account.");
+
+      const supabase = getSupabaseBrowserClient();
+      if (!supabase) {
+        setNotice("Account creation is temporarily unavailable. Please try again later.");
+        return;
+      }
+
+      setIsSubmitting(true);
+      setNotice("");
+      try {
+        const email = String(formData.get("email") ?? "").trim();
+        const name = String(formData.get("name") ?? "").trim();
+        const phone = String(formData.get("phone") ?? "").trim();
+        const { data, error } = await supabase.auth.signUp({
+          email,
+          password: String(formData.get("password") ?? ""),
+          options: {
+            data: { full_name: name, phone },
+            emailRedirectTo: `${window.location.origin}/account`,
+          },
+        });
+        if (error) {
+          setNotice(error.message.replace(/\bSupabase\b/gi, "account service"));
+          return;
+        }
+        if (!data.session) {
+          setNotice("Account created. Check your email to confirm your address before signing in.");
+          return;
+        }
+        form.reset();
+        handleOpenChange(false);
+        window.location.assign("/account");
+      } catch (error) {
+        setNotice(
+          error instanceof Error
+            ? error.message.replace(/\bSupabase\b/gi, "account service")
+            : "Account creation could not be completed.",
+        );
+      } finally {
+        setIsSubmitting(false);
+      }
       return;
     }
 
@@ -91,22 +131,14 @@ export function AccountLoginDialog({
         );
         return;
       }
-      if (!isAdmin) {
-        const { error: signOutError } = await supabase.auth.signOut();
-        setNotice(
-          signOutError
-            ? `This account does not have staff access. Sign-out failed: ${signOutError.message}`
-            : "This account does not have staff access.",
-        );
-        return;
-      }
-
       form.reset();
       handleOpenChange(false);
-      if (onAdminAuthenticated) {
+      if (isAdmin && onAdminAuthenticated) {
         onAdminAuthenticated();
-      } else {
+      } else if (isAdmin) {
         window.location.assign("/admin");
+      } else {
+        window.location.assign("/account");
       }
     } catch (error) {
       setNotice(
