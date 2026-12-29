@@ -192,6 +192,26 @@ describe("sendBookingEmail", () => {
     expect(bodies[5]?.["subject"]).toBe("Your booking was cancelled");
   });
 
+  it("sends an approval notice after a booking payment has already confirmed it", async () => {
+    bookingRecord.status = "confirmed";
+    bookingRecord.payment_status = "paid";
+    bookingRecord.payment_method = "cash";
+    bookingRecord.payment_amount = 160;
+    bookingRecord.payment_currency = "USD";
+
+    await expect(
+      sendAdminBookingNotification({
+        data: {
+          bookingReference: "RA-A1B2C3D4",
+          event: "booking_confirmed",
+          accessToken: "verified-test-access-token",
+        },
+      }),
+    ).resolves.toBe(true);
+
+    expect(mailerFetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it("reports Resend rejections as a failed best-effort notification", async () => {
     mailerFetchMock.mockImplementation(
       async () =>

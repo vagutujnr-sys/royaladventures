@@ -193,7 +193,7 @@ async function sendBookingNotifications(
       throw new Error("Booking is not eligible for a new-request notification.");
     }
   } else if (event === "booking_confirmed") {
-    if (booking.status !== "confirmed" || booking.payment_status === "paid") {
+    if (booking.status !== "confirmed") {
       throw new Error("Booking is not eligible for a confirmation notification.");
     }
   } else if (event === "payment_received") {
