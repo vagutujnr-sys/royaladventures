@@ -2659,9 +2659,6 @@ export function AdminDashboard() {
             </section>
           )}
           {viewContent()}
-          <footer className="admin-footer">
-            <span>Royal Adventures Cayman · Operations</span>
-          </footer>
         </div>
       </div>
       {selectedBooking && (
