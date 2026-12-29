@@ -19,6 +19,39 @@ async function setupTokenMatches(supplied: string, expected: string) {
   return timingSafeEqual(suppliedHash, expectedHash);
 }
 
+async function sendAdminInvitationEmail(email: string, actionLink: string) {
+  const apiKey = process.env["RESEND_API_KEY"]?.trim();
+  const from = process.env["RESEND_FROM_EMAIL"]?.trim();
+  if (!apiKey || !from) {
+    throw new Error("RESEND_API_KEY and RESEND_FROM_EMAIL must be configured on the server.");
+  }
+
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      from,
+      to: email,
+      subject: "Set up your Royal Admin account",
+      html: `<!doctype html><html><body style="margin:0;padding:24px;background:#f3f6f8;font-family:Arial,sans-serif;color:#374151;"><div style="max-width:560px;margin:0 auto;padding:32px;background:#fff;border-radius:14px;"><h1 style="color:#0b2942;">Welcome to Royal Admin</h1><p>You have been invited to manage Royal Adventures Cayman.</p><p><a href="${actionLink}" style="display:inline-block;padding:13px 18px;border-radius:8px;background:#087e8b;color:#fff;text-decoration:none;font-weight:bold;">Set up my administrator account</a></p><p>If the button does not work, use this link:</p><p style="word-break:break-all;">${actionLink}</p></div></body></html>`,
+      tags: [{ name: "email_type", value: "admin_invitation" }],
+    }),
+    signal: AbortSignal.timeout(10_000),
+  });
+  const responseBody = await response.text();
+  if (!response.ok) {
+    let detail = response.statusText;
+    try {
+      const result = JSON.parse(responseBody) as { message?: string };
+      detail = result.message ?? detail;
+    } catch {}
+    throw new Error(`Resend rejected the administrator invitation (HTTP ${response.status}): ${detail}`);
+  }
+}
+
 export const getInitialAdminSetupState = createServerFn({ method: "GET" }).handler(async () => {
   const supabase = await getAdminClient();
   const setupToken = process.env["ADMIN_SETUP_TOKEN"];
@@ -57,9 +90,23 @@ export const createInitialAdmin = createServerFn({ method: "POST" })
     if (!isOpen) throw new Error("Initial admin setup has already been completed.");
 
     const { data: invitation, error: inviteError } =
-      await supabase.auth.admin.inviteUserByEmail(initialAdminEmail);
-    if (inviteError) throw new Error(`Could not invite the initial admin: ${inviteError.message}`);
-    if (!invitation.user) throw new Error("Supabase returned no user for the admin invitation.");
+      await supabase.auth.admin.generateLink({
+        type: "invite",
+        email: initialAdminEmail,
+        options: {
+          redirectTo: "https://royaladventurescayman.com/admin",
+        },
+      });
+    if (inviteError) throw new Error(`Could not create the initial admin invitation: ${inviteError.message}`);
+    if (!invitation.user || !invitation.properties?.action_link) {
+      throw new Error("Supabase did not return an invitation link for the initial admin.");
+    }
+    try {
+      await sendAdminInvitationEmail(initialAdminEmail, invitation.properties.action_link);
+    } catch (error) {
+      await supabase.auth.admin.deleteUser(invitation.user.id);
+      throw error;
+    }
 
     const { error: claimError } = await supabase.rpc("claim_initial_admin", {
       p_user_id: invitation.user.id,
@@ -101,11 +148,24 @@ export const inviteAdditionalAdmin = createServerFn({ method: "POST" })
       throw new Error("Enter a different email address for the new administrator.");
     }
 
-    const { data: invitation, error: inviteError } = await supabase.auth.admin.inviteUserByEmail(
-      data.email,
-    );
-    if (inviteError) throw new Error(`Could not invite the administrator: ${inviteError.message}`);
-    if (!invitation.user) throw new Error("Supabase returned no user for the admin invitation.");
+    const { data: invitation, error: inviteError } =
+      await supabase.auth.admin.generateLink({
+        type: "invite",
+        email: data.email,
+        options: {
+          redirectTo: "https://royaladventurescayman.com/admin",
+        },
+      });
+    if (inviteError) throw new Error(`Could not create the administrator invitation: ${inviteError.message}`);
+    if (!invitation.user || !invitation.properties?.action_link) {
+      throw new Error("Supabase did not return an invitation link for the administrator.");
+    }
+    try {
+      await sendAdminInvitationEmail(data.email, invitation.properties.action_link);
+    } catch (error) {
+      await supabase.auth.admin.deleteUser(invitation.user.id);
+      throw error;
+    }
 
     const { error: grantError } = await supabase
       .from("admin_users")
