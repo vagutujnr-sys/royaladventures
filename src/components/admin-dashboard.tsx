@@ -1390,45 +1390,44 @@ export function AdminDashboard() {
     } finally {
       setSaving(false);
     }
-
-    async function updateCurrentAdminPassword(event: FormEvent<HTMLFormElement>) {
-      event.preventDefault();
-      if (!supabase) return;
-      if (passwordUpdateValue !== passwordConfirmValue) {
-        setNotice("The new passwords do not match.");
-        return;
-      }
-      if (passwordUpdateValue.length < 8) {
-        setNotice("The new password must contain at least 8 characters.");
-        return;
-      }
-      setSaving(true);
-      try {
-        if (passwordTargetId && passwordTargetId !== session?.user.id) {
-          await updateAdminAccountPassword({
-            data: {
-              userId: passwordTargetId,
-              password: passwordUpdateValue,
-              accessToken: session.access_token,
-            },
-          });
-        } else {
-          const { error } = await supabase.auth.updateUser({ password: passwordUpdateValue });
-          if (error) throw error;
-        }
-        setPasswordDialogOpen(false);
-        setPasswordTargetId(null);
-        setPasswordUpdateValue("");
-        setPasswordConfirmValue("");
-        setNotice("Your administrator password was updated.");
-      } catch (error) {
-        setNotice(`Could not update password: ${errorText(error)}`);
-      } finally {
-        setSaving(false);
-      }
-    }
   }
 
+  async function updateCurrentAdminPassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!supabase) return;
+    if (passwordUpdateValue !== passwordConfirmValue) {
+      setNotice("The new passwords do not match.");
+      return;
+    }
+    if (passwordUpdateValue.length < 8) {
+      setNotice("The new password must contain at least 8 characters.");
+      return;
+    }
+    setSaving(true);
+    try {
+      if (passwordTargetId && passwordTargetId !== session?.user.id) {
+        await updateAdminAccountPassword({
+          data: {
+            userId: passwordTargetId,
+            password: passwordUpdateValue,
+            accessToken: session.access_token,
+          },
+        });
+      } else {
+        const { error } = await supabase.auth.updateUser({ password: passwordUpdateValue });
+        if (error) throw error;
+      }
+      setPasswordDialogOpen(false);
+      setPasswordTargetId(null);
+      setPasswordUpdateValue("");
+      setPasswordConfirmValue("");
+      setNotice("Your administrator password was updated.");
+    } catch (error) {
+      setNotice(`Could not update password: ${errorText(error)}`);
+    } finally {
+      setSaving(false);
+    }
+  }
   function viewContent() {
     if (view === "admin_accounts") {
       return (
