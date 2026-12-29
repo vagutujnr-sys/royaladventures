@@ -234,6 +234,25 @@ export const createAdminAccount = createServerFn({ method: "POST" })
       await supabase.auth.admin.deleteUser(created.user.id);
       throw new Error(`Could not grant admin access: ${grantError.message}`);
     }
+
+    const anonKey =
+      process.env["SUPABASE_ANON_KEY"]?.trim() ??
+      process.env["VITE_SUPABASE_ANON_KEY"]?.trim();
+    if (anonKey) {
+      const { createClient } = await import("@supabase/supabase-js");
+      const verificationClient = createClient(url, anonKey, {
+        auth: { autoRefreshToken: false, persistSession: false },
+      });
+      const { error: loginError } = await verificationClient.auth.signInWithPassword({
+        email: data.email,
+        password: data.password,
+      });
+      if (loginError) {
+        throw new Error(
+          `The administrator account was created, but login verification failed: ${loginError.message}`,
+        );
+      }
+    }
     return { email: data.email };
   });
 

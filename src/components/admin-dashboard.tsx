@@ -1220,7 +1220,7 @@ export function AdminDashboard() {
       if (error) {
         setAccessError(
           error.message === "Invalid login credentials"
-            ? "Invalid email or password. If you completed the invitation setup, use “Forgot password?” to set a new password."
+            ? "Invalid email or password. Use “Forgot password?” if you need to reset the account password."
             : error.message,
         );
         return;
