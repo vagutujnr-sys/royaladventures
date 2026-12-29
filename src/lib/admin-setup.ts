@@ -70,18 +70,23 @@ async function requireCurrentAdmin(accessToken: string) {
   const supabase = await getAdminClient();
   if (!supabase) throw new Error("Admin account management is not configured on the server.");
 
-  const { data: userData, error: userError } = await supabase.auth.getUser(accessToken);
+  const url = process.env["SUPABASE_URL"];
+  const serviceRoleKey = process.env["SUPABASE_SERVICE_ROLE_KEY"];
+  if (!url || !serviceRoleKey) throw new Error("Admin account management is not configured.");
+
+  const { createClient } = await import("@supabase/supabase-js");
+  const requester = createClient(url, serviceRoleKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+    global: { headers: { Authorization: `Bearer ${accessToken}` } },
+  });
+  const { data: userData, error: userError } = await requester.auth.getUser(accessToken);
   if (userError || !userData.user) {
     throw new Error("Your administrator session could not be verified. Sign in again.");
   }
 
-  const { data: adminEntry, error: adminError } = await supabase
-    .from("admin_users")
-    .select("user_id")
-    .eq("user_id", userData.user.id)
-    .maybeSingle();
+  const { data: isAdmin, error: adminError } = await requester.rpc("is_admin");
   if (adminError) throw new Error(`Could not verify admin access: ${adminError.message}`);
-  if (!adminEntry) throw new Error("Admin access is required.");
+  if (isAdmin !== true) throw new Error("Admin access is required.");
   return { supabase, userId: userData.user.id };
 }
 
