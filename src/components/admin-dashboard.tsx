@@ -655,10 +655,20 @@ export function AdminDashboard() {
     bookingReference: string,
     event: "booking_request" | "booking_confirmed" | "payment_received" | "booking_cancelled",
   ) {
-    if (!session?.access_token) return false;
+    if (!supabase) return false;
     try {
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      const accessToken = sessionData.session?.access_token;
+      if (sessionError || !accessToken) {
+        console.error("Could not refresh the admin session before sending a booking email:", {
+          bookingReference,
+          event,
+          reason: sessionError?.message ?? "No active session.",
+        });
+        return false;
+      }
       return await sendAdminBookingNotification({
-        data: { bookingReference, event, accessToken: session.access_token },
+        data: { bookingReference, event, accessToken },
       });
     } catch (error) {
       console.error("Could not send booking notification:", {
