@@ -373,9 +373,34 @@ export const sendBookingNotificationOnServer = createServerOnlyFn(
 );
 
 export const sendBookingEmail = createServerFn({ method: "POST" })
-  .validator(z.object({ bookingReference: bookingReferenceSchema }))
+  .validator(
+    z.object({
+      bookingReference: bookingReferenceSchema,
+      event: notificationEventSchema.optional(),
+      accessToken: z.string().min(20).max(4096).optional(),
+    }),
+  )
   .handler(async ({ data }) => {
-    return sendBookingNotificationWithLogging(data.bookingReference, "booking_request");
+    const event = data.event ?? "booking_request";
+    if (event !== "booking_request") {
+      if (!data.accessToken) throw new Error("Admin authentication is required.");
+      const supabase = await getServiceClient();
+      const { data: userData, error: userError } = await supabase.auth.getUser(data.accessToken);
+      if (userError || !userData.user) {
+        throw new Error("Your administrator session could not be verified. Sign in again.");
+      }
+      const { data: adminEntry, error: adminError } = await supabase
+        .from("admin_users")
+        .select("user_id")
+        .eq("user_id", userData.user.id)
+        .maybeSingle();
+      if (adminError) throw new Error(`Could not verify admin access: ${adminError.message}`);
+      if (!adminEntry) throw new Error("Admin access is required to send this booking notification.");
+      const sent = await sendBookingNotifications(data.bookingReference, event);
+      if (!sent) throw new Error("Resend did not accept the customer booking email.");
+      return true;
+    }
+    return sendBookingNotificationWithLogging(data.bookingReference, event);
   });
 
 export const sendAdminBookingNotification = createServerFn({ method: "POST" })
@@ -387,25 +412,11 @@ export const sendAdminBookingNotification = createServerFn({ method: "POST" })
     }),
   )
   .handler(async ({ data }) => {
-    const supabase = await getServiceClient();
-    const { data: userData, error: userError } = await supabase.auth.getUser(data.accessToken);
-    if (userError || !userData.user) {
-      throw new Error("Your administrator session could not be verified. Sign in again.");
-    }
-
-    const { data: adminEntry, error: adminError } = await supabase
-      .from("admin_users")
-      .select("user_id")
-      .eq("user_id", userData.user.id)
-      .maybeSingle();
-    if (adminError) throw new Error(`Could not verify admin access: ${adminError.message}`);
-    if (!adminEntry) throw new Error("Admin access is required to send this booking notification.");
-
-    const sent = await sendBookingNotifications(data.bookingReference, data.event);
-    if (!sent) {
-      throw new Error(
-        "Resend did not accept the booking email for this booking. Check the server email logs and provider status.",
-      );
-    }
-    return true;
+    return sendBookingEmail({
+      data: {
+        bookingReference: data.bookingReference,
+        event: data.event,
+        accessToken: data.accessToken,
+      },
+    });
   });

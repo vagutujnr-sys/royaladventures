@@ -47,7 +47,7 @@ import {
   type PaymentMethodSetting,
 } from "@/lib/payment-methods";
 import { inviteAdditionalAdmin } from "@/lib/admin-setup";
-import { sendAdminBookingNotification } from "@/lib/booking-email";
+import { sendBookingEmail } from "@/lib/booking-email";
 
 type AdminView =
   | "overview"
@@ -699,7 +699,7 @@ export function AdminDashboard() {
           });
           return false;
         }
-        const sent = await sendAdminBookingNotification({
+        const sent = await sendBookingEmail({
           data: { bookingReference, event, accessToken },
         });
         if (sent) return true;
