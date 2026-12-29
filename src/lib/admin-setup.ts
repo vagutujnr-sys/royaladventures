@@ -227,9 +227,9 @@ export const createAdminAccount = createServerFn({ method: "POST" })
     if (error) throw new Error(`Could not create the administrator: ${error.message}`);
     if (!created.user) throw new Error("Supabase did not return the new administrator.");
 
-    const { error: grantError } = await supabase
-      .from("admin_users")
-      .insert({ user_id: created.user.id });
+    const { error: grantError } = await supabase.rpc("admin_grant_access", {
+      p_user_id: created.user.id,
+    });
     if (grantError) {
       await supabase.auth.admin.deleteUser(created.user.id);
       throw new Error(`Could not grant admin access: ${grantError.message}`);
@@ -259,11 +259,13 @@ export const listManagedAccounts = createServerFn({ method: "POST" })
     const [{ data: authData, error: authError }, { data: adminRows, error: adminError }] =
       await Promise.all([
         supabase.auth.admin.listUsers({ page: 1, perPage: 1000 }),
-        supabase.from("admin_users").select("user_id"),
+        supabase.rpc("admin_list_ids"),
       ]);
     if (authError) throw new Error(`Could not load account users: ${authError.message}`);
     if (adminError) throw new Error(`Could not load administrator accounts: ${adminError.message}`);
-    const adminIds = new Set((adminRows ?? []).map((row) => row.user_id));
+    const adminIds = new Set(
+      (Array.isArray(adminRows) ? adminRows : []).map((row: { user_id: string }) => row.user_id),
+    );
     return (authData.users ?? []).map((user) => ({
       id: user.id,
       email: user.email ?? "",
@@ -282,13 +284,14 @@ export const deleteClientAccount = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }) => {
     const { supabase } = await requireCurrentAdmin(data.accessToken);
-    const { data: adminEntry, error: adminError } = await supabase
-      .from("admin_users")
-      .select("user_id")
-      .eq("user_id", data.userId)
-      .maybeSingle();
+    const { data: adminRows, error: adminError } = await supabase.rpc("admin_list_ids");
     if (adminError) throw new Error(`Could not verify the account type: ${adminError.message}`);
-    if (adminEntry) throw new Error("Administrator accounts must be deleted from Admin Accounts.");
+    const adminIds = Array.isArray(adminRows)
+      ? adminRows.map((row: { user_id: string }) => row.user_id)
+      : [];
+    if (adminIds.includes(data.userId)) {
+      throw new Error("Administrator accounts must be deleted from Admin Accounts.");
+    }
 
     const { error } = await supabase.auth.admin.deleteUser(data.userId);
     if (error) throw new Error(`Could not delete the client account: ${error.message}`);
