@@ -54,6 +54,7 @@ import {
   inviteAdditionalAdmin,
   listManagedAccounts,
   updateAdminAccountPassword,
+  updateClientAccountPassword,
 } from "@/lib/admin-setup";
 import { sendBookingEmail } from "@/lib/booking-email";
 
@@ -1251,7 +1252,13 @@ export function AdminDashboard() {
         redirectTo: `${window.location.origin}/admin`,
       });
       if (error) {
-        setAccessError(error.message);
+        if (/rate limit/i.test(error.message)) {
+          setAccessError(
+            "Password-reset emails are temporarily rate limited. Wait a few minutes and try again.",
+          );
+        } else {
+          setAccessError(error.message);
+        }
         return;
       }
       setResetEmailSent(true);
@@ -1406,13 +1413,24 @@ export function AdminDashboard() {
     setSaving(true);
     try {
       if (passwordTargetId && passwordTargetId !== session?.user.id) {
-        await updateAdminAccountPassword({
-          data: {
-            userId: passwordTargetId,
-            password: passwordUpdateValue,
-            accessToken: session.access_token,
-          },
-        });
+        const target = managedAccounts.find((account) => account.id === passwordTargetId);
+        if (target?.isAdmin) {
+          await updateAdminAccountPassword({
+            data: {
+              userId: passwordTargetId,
+              password: passwordUpdateValue,
+              accessToken: session.access_token,
+            },
+          });
+        } else {
+          await updateClientAccountPassword({
+            data: {
+              userId: passwordTargetId,
+              password: passwordUpdateValue,
+              accessToken: session.access_token,
+            },
+          });
+        }
       } else {
         const { error } = await supabase.auth.updateUser({ password: passwordUpdateValue });
         if (error) throw error;
@@ -1574,13 +1592,25 @@ export function AdminDashboard() {
                         : " · Never signed in"}
                     </small>
                   </span>
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={() => void removeClient(account.id)}
-                  >
-                    <Trash2 size={16} /> Delete
-                  </button>
+                  <span className="admin-account-actions">
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => {
+                        setPasswordTargetId(account.id);
+                        setPasswordDialogOpen(true);
+                      }}
+                    >
+                      Update password
+                    </button>
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => void removeClient(account.id)}
+                    >
+                      <Trash2 size={16} /> Delete
+                    </button>
+                  </span>
                 </div>
               ))}
             </div>

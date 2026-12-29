@@ -299,6 +299,31 @@ export const updateAdminAccountPassword = createServerFn({ method: "POST" })
     if (error) throw new Error(`Could not update the administrator password: ${error.message}`);
   });
 
+export const updateClientAccountPassword = createServerFn({ method: "POST" })
+  .validator(
+    z.object({
+      userId: z.string().uuid(),
+      password: z.string().min(8).max(128),
+      accessToken: z.string().min(20).max(4096),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const { supabase } = await requireCurrentAdmin(data.accessToken);
+    const { data: adminRows, error: adminError } = await supabase.rpc("admin_list_ids");
+    if (adminError) throw new Error(`Could not verify the account type: ${adminError.message}`);
+    const adminIds = Array.isArray(adminRows)
+      ? adminRows.map((row: { user_id: string }) => row.user_id)
+      : [];
+    if (adminIds.includes(data.userId)) {
+      throw new Error("Administrator passwords must be updated from Admin Accounts.");
+    }
+
+    const { error } = await supabase.auth.admin.updateUserById(data.userId, {
+      password: data.password,
+    });
+    if (error) throw new Error(`Could not update the client password: ${error.message}`);
+  });
+
 export const listManagedAccounts = createServerFn({ method: "POST" })
   .validator(z.object({ accessToken: z.string().min(20).max(4096) }))
   .handler(async ({ data }) => {
