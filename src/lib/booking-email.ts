@@ -401,5 +401,11 @@ export const sendAdminBookingNotification = createServerFn({ method: "POST" })
     if (adminError) throw new Error(`Could not verify admin access: ${adminError.message}`);
     if (!adminEntry) throw new Error("Admin access is required to send this booking notification.");
 
-    return sendBookingNotificationWithLogging(data.bookingReference, data.event);
+    const sent = await sendBookingNotifications(data.bookingReference, data.event);
+    if (!sent) {
+      throw new Error(
+        "Resend did not accept the booking email for this booking. Check the server email logs and provider status.",
+      );
+    }
+    return true;
   });

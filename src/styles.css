@@ -5142,9 +5142,39 @@ footer {
 .admin-stat-horizontal .admin-stat-number {
   margin: 0;
   color: #0a2145;
-  font-size: clamp(28px, 2.5vw, 39px);
+  font-size: clamp(24px, 2vw, 34px);
   line-height: 1;
   letter-spacing: -0.8px;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.admin-notice {
+  position: fixed;
+  z-index: 120;
+  top: 82px;
+  right: 24px;
+  max-width: min(420px, calc(100vw - 32px));
+  padding: 14px 42px 14px 16px;
+  border: 1px solid #bcd3e9;
+  border-radius: 12px;
+  background: #fff;
+  color: #10274d;
+  box-shadow: 0 14px 38px rgba(24, 43, 78, 0.22);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.45;
+  animation: admin-notice-in 180ms ease-out;
+}
+.admin-notice button {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+}
+@keyframes admin-notice-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
 }
 .admin-stat-progress {
   position: absolute;
@@ -5558,10 +5588,19 @@ footer {
     padding-inline: 11px;
     font-size: 12px;
   }
+
   .admin-online-pill {
     min-height: 33px;
     padding-inline: 10px;
     font-size: 12px;
+  }
+}
+@media (max-width: 480px) {
+  .admin-notice {
+    top: 70px;
+    right: 16px;
+    left: 16px;
+    max-width: none;
   }
 }
 @media (max-width: 480px) {

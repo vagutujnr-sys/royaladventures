@@ -531,9 +531,39 @@ export function AdminDashboard() {
             console.error("Could not refresh realtime booking data:", errorText(error));
           });
       })
-      .subscribe();
+      .subscribe((status) => {
+        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          console.error("Admin booking realtime subscription failed:", status);
+          setNotice("Live booking updates are unavailable. Dashboard checks will continue automatically.");
+        }
+      });
+
+    const fallbackInterval = window.setInterval(() => {
+      void loadData()
+        .then((nextData) => {
+          const previousReferences = new Set(
+            dataRef.current.bookings.map((booking) => booking.id),
+          );
+          const newBookings = nextData.dashboard.bookings.filter(
+            (booking) => !previousReferences.has(booking.id),
+          );
+          setData(nextData.dashboard);
+          setPaymentMethods(nextData.paymentMethods);
+          if (newBookings.length > 0) {
+            const newBooking = newBookings[0];
+            const body = `${newBooking.id} was submitted and needs review.`;
+            playAdminNotificationSound();
+            showAdminBrowserNotification("New booking request", body);
+            setNotice(`New booking request: ${body}`);
+          }
+        })
+        .catch((error: unknown) => {
+          console.error("Could not refresh admin booking fallback data:", errorText(error));
+        });
+    }, 10_000);
 
     return () => {
+      window.clearInterval(fallbackInterval);
       void client.removeChannel(channel);
     };
   }, [accessState, loadData, supabase]);
