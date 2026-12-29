@@ -53,6 +53,7 @@ import {
   deleteClientAccount,
   inviteAdditionalAdmin,
   listManagedAccounts,
+  updateAdminAccountPassword,
 } from "@/lib/admin-setup";
 import { sendBookingEmail } from "@/lib/booking-email";
 
@@ -326,6 +327,7 @@ export function AdminDashboard() {
   const [adminCreateEmail, setAdminCreateEmail] = useState("");
   const [adminCreatePassword, setAdminCreatePassword] = useState("");
   const [passwordDialogOpen, setPasswordDialogOpen] = useState(false);
+  const [passwordTargetId, setPasswordTargetId] = useState<string | null>(null);
   const [passwordUpdateValue, setPasswordUpdateValue] = useState("");
   const [passwordConfirmValue, setPasswordConfirmValue] = useState("");
   const [managedAccounts, setManagedAccounts] = useState<
@@ -1402,9 +1404,20 @@ export function AdminDashboard() {
       }
       setSaving(true);
       try {
-        const { error } = await supabase.auth.updateUser({ password: passwordUpdateValue });
-        if (error) throw error;
+        if (passwordTargetId && passwordTargetId !== session?.user.id) {
+          await updateAdminAccountPassword({
+            data: {
+              userId: passwordTargetId,
+              password: passwordUpdateValue,
+              accessToken: session.access_token,
+            },
+          });
+        } else {
+          const { error } = await supabase.auth.updateUser({ password: passwordUpdateValue });
+          if (error) throw error;
+        }
         setPasswordDialogOpen(false);
+        setPasswordTargetId(null);
         setPasswordUpdateValue("");
         setPasswordConfirmValue("");
         setNotice("Your administrator password was updated.");
@@ -1498,18 +1511,33 @@ export function AdminDashboard() {
                     <button
                       type="button"
                       disabled={saving}
-                      onClick={() => setPasswordDialogOpen(true)}
+                      onClick={() => {
+                        setPasswordTargetId(account.id);
+                        setPasswordDialogOpen(true);
+                      }}
                     >
                       Update password
                     </button>
                   ) : (
-                    <button
-                      type="button"
-                      disabled={saving}
-                      onClick={() => void removeAdmin(account.id)}
-                    >
-                      <Trash2 size={16} /> Delete
-                    </button>
+                    <span className="admin-account-actions">
+                      <button
+                        type="button"
+                        disabled={saving}
+                        onClick={() => {
+                          setPasswordTargetId(account.id);
+                          setPasswordDialogOpen(true);
+                        }}
+                      >
+                        Update password
+                      </button>
+                      <button
+                        type="button"
+                        disabled={saving}
+                        onClick={() => void removeAdmin(account.id)}
+                      >
+                        <Trash2 size={16} /> Delete
+                      </button>
+                    </span>
                   )}
                 </div>
               ))}

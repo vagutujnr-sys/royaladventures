@@ -271,6 +271,34 @@ export const deleteAdminAccount = createServerFn({ method: "POST" })
     if (deleteError) throw new Error(`Could not delete the administrator account: ${deleteError.message}`);
   });
 
+export const updateAdminAccountPassword = createServerFn({ method: "POST" })
+  .validator(
+    z.object({
+      userId: z.string().uuid(),
+      password: z.string().min(8).max(128),
+      accessToken: z.string().min(20).max(4096),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const { supabase, userId } = await requireCurrentAdmin(data.accessToken);
+    const { data: adminRows, error: adminError } = await supabase.rpc("admin_list_ids");
+    if (adminError) throw new Error(`Could not verify the administrator account: ${adminError.message}`);
+    const adminIds = Array.isArray(adminRows)
+      ? adminRows.map((row: { user_id: string }) => row.user_id)
+      : [];
+    if (!adminIds.includes(data.userId)) {
+      throw new Error("The selected account is not an administrator.");
+    }
+    if (data.userId === userId) {
+      throw new Error("Use the current-account password form to update your own password.");
+    }
+
+    const { error } = await supabase.auth.admin.updateUserById(data.userId, {
+      password: data.password,
+    });
+    if (error) throw new Error(`Could not update the administrator password: ${error.message}`);
+  });
+
 export const listManagedAccounts = createServerFn({ method: "POST" })
   .validator(z.object({ accessToken: z.string().min(20).max(4096) }))
   .handler(async ({ data }) => {

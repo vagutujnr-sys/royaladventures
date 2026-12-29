@@ -7026,6 +7026,11 @@ footer {
   font-weight: 700;
   cursor: pointer;
 }
+.admin-account-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 .admin-team-invite-form label {
   grid-column: 1 / -1;
   color: var(--admin-muted);
