@@ -686,28 +686,40 @@ export function AdminDashboard() {
     event: "booking_request" | "booking_confirmed" | "payment_received" | "booking_cancelled",
   ) {
     if (!supabase) return false;
-    try {
-      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
-      const accessToken = sessionData.session?.access_token;
-      if (sessionError || !accessToken) {
-        console.error("Could not refresh the admin session before sending a booking email:", {
+    let lastError: unknown = null;
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+      try {
+        const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+        const accessToken = sessionData.session?.access_token;
+        if (sessionError || !accessToken) {
+          console.error("Could not refresh the admin session before sending a booking email:", {
+            bookingReference,
+            event,
+            reason: sessionError?.message ?? "No active session.",
+          });
+          return false;
+        }
+        const sent = await sendAdminBookingNotification({
+          data: { bookingReference, event, accessToken },
+        });
+        if (sent) return true;
+      } catch (error) {
+        lastError = error;
+        console.error("Could not send booking notification:", {
           bookingReference,
           event,
-          reason: sessionError?.message ?? "No active session.",
+          attempt,
+          reason: errorText(error),
         });
-        return false;
       }
-      return await sendAdminBookingNotification({
-        data: { bookingReference, event, accessToken },
-      });
-    } catch (error) {
-      console.error("Could not send booking notification:", {
-        bookingReference,
-        event,
-        reason: errorText(error),
-      });
-      return false;
+      if (attempt === 1) await new Promise((resolve) => window.setTimeout(resolve, 750));
     }
+    console.error("Booking notification failed after retries:", {
+      bookingReference,
+      event,
+      reason: lastError ? errorText(lastError) : "Email provider did not accept the message.",
+    });
+    return false;
   }
 
   function stageInventoryUpdate(id: string, updates: Partial<AdminInventoryItem>) {

@@ -349,7 +349,7 @@ async function sendBookingNotifications(
       });
     }
   }
-  return results.some((result) => result.status === "fulfilled");
+  return results[1]?.status === "fulfilled";
 }
 
 async function sendBookingNotificationWithLogging(
