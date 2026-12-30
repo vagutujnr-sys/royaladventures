@@ -2,12 +2,16 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AccountLoginDialog } from "@/components/account-login-dialog";
 
-const { getSupabaseBrowserClientMock } = vi.hoisted(() => ({
+const { getSupabaseBrowserClientMock, createClientAccountMock } = vi.hoisted(() => ({
   getSupabaseBrowserClientMock: vi.fn(),
+  createClientAccountMock: vi.fn(),
 }));
 
 vi.mock("@/lib/supabase-client", () => ({
   getSupabaseBrowserClient: getSupabaseBrowserClientMock,
+}));
+vi.mock("@/lib/admin-setup", () => ({
+  createClientAccount: createClientAccountMock,
 }));
 
 afterEach(() => {
@@ -49,9 +53,10 @@ describe("Account login dialog", () => {
   });
 
   it("supports creating an account and checks that the passwords match", async () => {
-    const signUp = vi.fn().mockResolvedValue({ data: { session: null }, error: null });
+    const signInWithPassword = vi.fn().mockResolvedValue({ error: null });
+    createClientAccountMock.mockResolvedValue({ email: "taylor@example.com" });
     getSupabaseBrowserClientMock.mockReturnValue({
-      auth: { signUp },
+      auth: { signInWithPassword },
     });
     render(<AccountLoginDialog open onOpenChange={vi.fn()} />);
 
@@ -98,11 +103,19 @@ describe("Account login dialog", () => {
     );
 
     await waitFor(() => {
-      expect(signUp).toHaveBeenCalledOnce();
+      expect(createClientAccountMock).toHaveBeenCalledWith({
+        data: {
+          email: "taylor@example.com",
+          password: "first-password",
+          name: "Taylor Guest",
+          phone: "",
+        },
+      });
     });
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "Account created. Check your email to confirm your address",
-    );
+    expect(signInWithPassword).toHaveBeenCalledWith({
+      email: "taylor@example.com",
+      password: "first-password",
+    });
   });
 
   it("uses the same sign-in to grant staff access and open the operations workspace", async () => {
