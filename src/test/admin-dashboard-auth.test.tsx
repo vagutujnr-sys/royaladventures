@@ -3,12 +3,24 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AdminDashboard } from "@/components/admin-dashboard";
 
-const { getSupabaseBrowserClientMock } = vi.hoisted(() => ({
+const { getSupabaseBrowserClientMock, recoverAccountPasswordMock } = vi.hoisted(() => ({
   getSupabaseBrowserClientMock: vi.fn(),
+  recoverAccountPasswordMock: vi.fn(),
 }));
 
 vi.mock("@/lib/supabase-client", () => ({
   getSupabaseBrowserClient: getSupabaseBrowserClientMock,
+}));
+vi.mock("@/lib/admin-setup", () => ({
+  createInitialAdmin: vi.fn(),
+  getInitialAdminSetupState: vi.fn(),
+  inviteAdditionalAdmin: vi.fn(),
+  createAdminAccount: vi.fn(),
+  deleteAdminAccount: vi.fn(),
+  listManagedAccounts: vi.fn(),
+  updateAdminAccountPassword: vi.fn(),
+  updateClientAccountPassword: vi.fn(),
+  recoverAccountPassword: recoverAccountPasswordMock,
 }));
 
 afterEach(() => {
@@ -30,7 +42,7 @@ describe("Admin dashboard access", () => {
   });
 
   it("requests password recovery through Supabase without revealing account existence", async () => {
-    const resetPasswordForEmail = vi.fn().mockResolvedValue({ error: null });
+    recoverAccountPasswordMock.mockResolvedValue({ sent: true });
     const supabase = {
       auth: {
         onAuthStateChange: () => ({
@@ -40,7 +52,6 @@ describe("Admin dashboard access", () => {
           data: { session: null },
           error: null,
         }),
-        resetPasswordForEmail,
       },
     };
     getSupabaseBrowserClientMock.mockReturnValue(supabase);
@@ -52,8 +63,8 @@ describe("Admin dashboard access", () => {
     fireEvent.click(screen.getByRole("button", { name: "Forgot password?" }));
 
     await waitFor(() =>
-      expect(resetPasswordForEmail).toHaveBeenCalledWith("admin@example.com", {
-        redirectTo: "https://royaladventurescayman.com/admin",
+      expect(recoverAccountPasswordMock).toHaveBeenCalledWith({
+        data: { email: "admin@example.com" },
       }),
     );
     expect(await screen.findByRole("status")).toHaveTextContent(

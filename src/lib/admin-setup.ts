@@ -66,6 +66,39 @@ async function sendAdminInvitationEmail(email: string, actionLink: string) {
   }
 }
 
+async function sendTemporaryPasswordEmail(email: string, temporaryPassword: string) {
+  const apiKey = process.env["RESEND_API_KEY"]?.trim();
+  const from = process.env["RESEND_FROM_EMAIL"]?.trim();
+  if (!apiKey || !from) {
+    throw new Error("RESEND_API_KEY and RESEND_FROM_EMAIL must be configured on the server.");
+  }
+
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      from,
+      to: email,
+      subject: "Your temporary Royal Adventures password",
+      html: `<!doctype html><html><body style="margin:0;padding:24px;background:#f3f6f8;font-family:Arial,sans-serif;color:#374151;"><div style="max-width:560px;margin:0 auto;padding:32px;background:#fff;border-radius:14px;"><h1 style="color:#0b2942;">Temporary password</h1><p>A temporary password was created for your Royal Adventures account.</p><p style="padding:14px;background:#eef5f8;border-radius:8px;font-size:18px;font-weight:bold;letter-spacing:1px;">${temporaryPassword}</p><p>Sign in with this password, then change it immediately from your account area.</p><p>If you did not request this, contact the team immediately.</p></div></body></html>`,
+      tags: [{ name: "email_type", value: "temporary_password" }],
+    }),
+    signal: AbortSignal.timeout(10_000),
+  });
+  const responseBody = await response.text();
+  if (!response.ok) {
+    let detail = response.statusText;
+    try {
+      const result = JSON.parse(responseBody) as { message?: string };
+      detail = result.message ?? detail;
+    } catch {}
+    throw new Error(`Resend rejected the temporary password email (HTTP ${response.status}): ${detail}`);
+  }
+}
+
 export const createClientAccount = createServerFn({ method: "POST" })
   .validator(
     z.object({
@@ -98,6 +131,36 @@ export const createClientAccount = createServerFn({ method: "POST" })
     }
     if (!created.user) throw new Error("The account service did not return a new account.");
     return { email: data.email };
+  });
+
+export const recoverAccountPassword = createServerFn({ method: "POST" })
+  .validator(z.object({ email: z.string().trim().email().max(254) }))
+  .handler(async ({ data }) => {
+    const supabase = await getAdminClient();
+    if (!supabase) return { sent: false };
+
+    const { data: usersData, error: listError } = await supabase.auth.admin.listUsers({
+      page: 1,
+      perPage: 1000,
+    });
+    if (listError) throw new Error(`Could not look up the account: ${listError.message}`);
+    const target = usersData.users.find(
+      (user) => user.email?.toLowerCase() === data.email.toLowerCase(),
+    );
+    if (!target) return { sent: false };
+
+    const { randomBytes } = await import("node:crypto");
+    const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+    const temporaryPassword = Array.from(randomBytes(18), (byte) =>
+      alphabet.charAt(byte % alphabet.length),
+    ).join("");
+    const { error: updateError } = await supabase.auth.admin.updateUserById(target.id, {
+      password: temporaryPassword,
+    });
+    if (updateError) throw new Error(`Could not update the account password: ${updateError.message}`);
+
+    await sendTemporaryPasswordEmail(target.email ?? data.email, temporaryPassword);
+    return { sent: true };
   });
 
 async function requireCurrentAdmin(accessToken: string) {

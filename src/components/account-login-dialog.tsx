@@ -7,7 +7,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { getSupabaseBrowserClient } from "@/lib/supabase-client";
-import { createClientAccount } from "@/lib/admin-setup";
+import { createClientAccount, recoverAccountPassword } from "@/lib/admin-setup";
 
 export type AccountAccessMode = "sign_in" | "create_account";
 
@@ -50,6 +50,26 @@ export function AccountLoginDialog({
       if (formData.get("password") !== formData.get("confirmPassword")) {
         setNotice("Passwords do not match.");
         return;
+      }
+
+      async function handleForgotPassword() {
+        const email = (document.querySelector(
+          'input[name="email"]',
+        ) as HTMLInputElement | null)?.value.trim();
+        if (!email) {
+          setNotice("Enter your email address first.");
+          return;
+        }
+        setIsSubmitting(true);
+        setNotice("");
+        try {
+          await recoverAccountPassword({ data: { email } });
+          setNotice("If an account exists for that email, a temporary password has been sent.");
+        } catch (error) {
+          setNotice(error instanceof Error ? error.message : "Password recovery could not be completed.");
+        } finally {
+          setIsSubmitting(false);
+        }
       }
 
       const supabase = getSupabaseBrowserClient();
@@ -249,6 +269,16 @@ export function AccountLoginDialog({
           <button className="button button-primary" type="submit" disabled={isSubmitting}>
             {isSubmitting ? "Signing in…" : isCreatingAccount ? "Create account" : "Sign in"}
           </button>
+          {!isCreatingAccount && (
+            <button
+              className="account-login-forgot"
+              type="button"
+              disabled={isSubmitting}
+              onClick={() => void handleForgotPassword()}
+            >
+              Forgot password?
+            </button>
+          )}
         </form>
       </DialogContent>
     </Dialog>

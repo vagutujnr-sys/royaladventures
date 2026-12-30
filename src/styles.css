@@ -6985,6 +6985,17 @@ footer {
   color: #10274d;
   font: inherit;
 }
+.account-login-forgot {
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ocean);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: center;
+}
 .admin-managed-account-list {
   display: grid;
   gap: 8px;

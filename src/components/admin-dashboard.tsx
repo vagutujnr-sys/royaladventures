@@ -53,6 +53,7 @@ import {
   deleteClientAccount,
   inviteAdditionalAdmin,
   listManagedAccounts,
+  recoverAccountPassword,
   updateAdminAccountPassword,
   updateClientAccountPassword,
 } from "@/lib/admin-setup";
@@ -1249,19 +1250,7 @@ export function AdminDashboard() {
     setAuthSubmitting(true);
     setAccessError("");
     try {
-      const { error } = await supabase.auth.resetPasswordForEmail(loginEmail.trim(), {
-        redirectTo: ADMIN_RESET_REDIRECT,
-      });
-      if (error) {
-        if (/rate limit/i.test(error.message)) {
-          setAccessError(
-            "Password-reset emails are temporarily rate limited. Wait a few minutes and try again.",
-          );
-        } else {
-          setAccessError(error.message);
-        }
-        return;
-      }
+      await recoverAccountPassword({ data: { email: loginEmail.trim() } });
       setResetEmailSent(true);
     } catch (error) {
       setAccessError(errorText(error));
