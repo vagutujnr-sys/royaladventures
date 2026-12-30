@@ -6641,6 +6641,61 @@ footer {
     color: #0b2942;
     font-size: 12px;
   }
+  .client-mobile-booking-overlay {
+    position: fixed;
+    z-index: 100;
+    inset: 0;
+    display: flex;
+    align-items: flex-end;
+    background: rgba(3, 20, 44, 0.68);
+  }
+  .client-mobile-booking-sheet {
+    width: 100%;
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-radius: 22px 22px 0 0;
+    background: #f3f6f8;
+  }
+  .client-mobile-booking-sheet-header {
+    position: sticky;
+    z-index: 3;
+    top: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 18px 18px 14px;
+    border-bottom: 4px solid #ffcf00;
+    background: #0b2942;
+    color: #fff;
+  }
+  .client-mobile-booking-sheet-header h2 {
+    margin: 4px 0 0;
+    color: #fff;
+    font-size: 22px;
+  }
+  .client-mobile-booking-sheet-header .eyebrow {
+    color: #92dee4;
+  }
+  .client-mobile-booking-sheet-header button {
+    width: 38px;
+    height: 38px;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.14);
+    color: #fff;
+    font-size: 26px;
+  }
+  .client-mobile-booking-sheet .gear-booking-section {
+    padding: 18px 12px 28px;
+  }
+  .client-mobile-booking-sheet .gear-booking-heading {
+    display: none;
+  }
+  .client-mobile-booking-sheet .container {
+    width: 100%;
+    padding: 0;
+  }
 }
 @media (max-width: 600px) {
   .admin-table-tools,

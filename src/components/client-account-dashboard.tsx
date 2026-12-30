@@ -13,6 +13,7 @@ import {
 import { AccountLoginDialog } from "@/components/account-login-dialog";
 import { getSupabaseBrowserClient } from "@/lib/supabase-client";
 import { usePublicGear } from "@/hooks/use-public-gear";
+import { GearBookingView } from "@/components/gear-booking-view";
 import logo from "@/assets/logo.png";
 
 type BookingRow = {
@@ -97,6 +98,7 @@ export function ClientAccountDashboard() {
   >("home");
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const { items: gearItems, isLoading: gearLoading, error: gearError } = usePublicGear();
+  const [bookingOpen, setBookingOpen] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [notificationPermission, setNotificationPermission] = useState<
     NotificationPermission | "unsupported"
@@ -362,9 +364,13 @@ export function ClientAccountDashboard() {
                     <div>
                       <h3>{item.title}</h3>
                       <p>{item.description}</p>
-                      <a href="/rental-gear" className="button button-primary">
+                      <button
+                        type="button"
+                        className="button button-primary"
+                        onClick={() => setBookingOpen(true)}
+                      >
                         Book gear
-                      </a>
+                      </button>
                     </div>
                   </article>
                 ))}
@@ -511,6 +517,27 @@ export function ClientAccountDashboard() {
           <span>Sign out</span>
         </button>
       </nav>
+      {bookingOpen && (
+        <div
+          className="client-mobile-booking-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Book gear"
+        >
+          <div className="client-mobile-booking-sheet">
+            <div className="client-mobile-booking-sheet-header">
+              <div>
+                <span className="eyebrow">Adventures Cayman</span>
+                <h2>Book your gear</h2>
+              </div>
+              <button type="button" aria-label="Close booking" onClick={() => setBookingOpen(false)}>
+                ×
+              </button>
+            </div>
+            <GearBookingView />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
