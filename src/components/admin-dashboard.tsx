@@ -84,6 +84,7 @@ type FulfillmentDraft = {
 type InventoryImageDraft = { file: File; previewUrl: string };
 type PaymentMethodDraft = Partial<Omit<PaymentMethodSetting, "method">>;
 const ADMIN_PAGE_SIZE = 6;
+const ADMIN_RESET_REDIRECT = "https://royaladventurescayman.com/admin";
 
 function calendarDateKey(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(
@@ -1249,7 +1250,7 @@ export function AdminDashboard() {
     setAccessError("");
     try {
       const { error } = await supabase.auth.resetPasswordForEmail(loginEmail.trim(), {
-        redirectTo: `${window.location.origin}/admin`,
+        redirectTo: ADMIN_RESET_REDIRECT,
       });
       if (error) {
         if (/rate limit/i.test(error.message)) {

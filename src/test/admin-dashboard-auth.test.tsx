@@ -53,7 +53,7 @@ describe("Admin dashboard access", () => {
 
     await waitFor(() =>
       expect(resetPasswordForEmail).toHaveBeenCalledWith("admin@example.com", {
-        redirectTo: `${window.location.origin}/admin`,
+        redirectTo: "https://royaladventurescayman.com/admin",
       }),
     );
     expect(await screen.findByRole("status")).toHaveTextContent(
