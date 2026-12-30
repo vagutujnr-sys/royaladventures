@@ -6388,7 +6388,7 @@ footer {
   }
   .mobile-account-app {
     min-height: 100vh;
-    padding: 76px 14px 96px;
+    padding: 76px 0 96px;
     background: #f3f6f8;
   }
   .client-mobile-appbar {
@@ -6496,6 +6496,7 @@ footer {
   .mobile-account-app .client-account-hero {
     position: relative;
     overflow: hidden;
+    margin-inline: 14px;
     padding: 28px 22px;
     border: 1px solid rgba(255, 207, 0, 0.42);
     border-bottom: 6px solid #ffcf00;
@@ -6534,7 +6535,7 @@ footer {
   .mobile-account-app .client-account-stats {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 8px;
-    margin: 14px 0 18px;
+    margin: 14px 14px 18px;
   }
   .mobile-account-app .client-account-stats > div {
     grid-template-columns: 1fr;
@@ -6556,6 +6557,7 @@ footer {
     font-size: 11px;
   }
   .mobile-account-app .client-account-section {
+    margin-inline: 14px;
     padding: 20px 16px;
     border-radius: 18px;
     border-top: 4px solid #ffcf00;
