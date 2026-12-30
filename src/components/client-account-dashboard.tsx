@@ -7,10 +7,12 @@ import {
   Bell,
   PackageCheck,
   RefreshCw,
+  ShoppingBag,
   UserRound,
 } from "lucide-react";
 import { AccountLoginDialog } from "@/components/account-login-dialog";
 import { getSupabaseBrowserClient } from "@/lib/supabase-client";
+import { usePublicGear } from "@/hooks/use-public-gear";
 import logo from "@/assets/logo.png";
 
 type BookingRow = {
@@ -90,8 +92,11 @@ export function ClientAccountDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [loginOpen, setLoginOpen] = useState(false);
-  const [mobileSection, setMobileSection] = useState<"home" | "schedule" | "payments">("home");
+  const [mobileSection, setMobileSection] = useState<
+    "home" | "bookings" | "schedule" | "payments"
+  >("home");
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const { items: gearItems, isLoading: gearLoading, error: gearError } = usePublicGear();
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [notificationPermission, setNotificationPermission] = useState<
     NotificationPermission | "unsupported"
@@ -330,6 +335,42 @@ export function ClientAccountDashboard() {
           </section>
 
           <section
+            className="client-account-section client-mobile-bookings"
+            data-mobile-section="bookings"
+            hidden={mobileSection !== "home" && mobileSection !== "bookings"}
+          >
+            <div className="client-account-section-heading">
+              <ShoppingBag size={22} />
+              <div>
+                <h2>Bookings</h2>
+                <p>Browse available gear and choose items for your island booking.</p>
+              </div>
+            </div>
+            {gearLoading ? (
+              <p role="status">Loading available gear…</p>
+            ) : gearError ? (
+              <p role="alert">{gearError}</p>
+            ) : gearItems.length === 0 ? (
+              <p>No rental gear is currently available.</p>
+            ) : (
+              <div className="client-mobile-gear-grid">
+                {gearItems.map((item) => (
+                  <article key={item.id}>
+                    <img src={item.image} alt={item.label} loading="lazy" />
+                    <div>
+                      <h3>{item.title}</h3>
+                      <p>{item.description}</p>
+                      <a href="/rental-gear" className="button button-primary">
+                        Book gear
+                      </a>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section
             className="client-account-section"
             data-mobile-section="schedule"
             hidden={mobileSection !== "home" && mobileSection !== "schedule"}
@@ -446,6 +487,14 @@ export function ClientAccountDashboard() {
         >
           <CalendarDays size={20} />
           <span>Schedule</span>
+        </button>
+        <button
+          type="button"
+          aria-current={mobileSection === "bookings" ? "page" : undefined}
+          onClick={() => setMobileSection("bookings")}
+        >
+          <ShoppingBag size={20} />
+          <span>Bookings</span>
         </button>
         <button
           type="button"
