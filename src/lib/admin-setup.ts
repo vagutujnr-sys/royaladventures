@@ -66,6 +66,40 @@ async function sendAdminInvitationEmail(email: string, actionLink: string) {
   }
 }
 
+export const createClientAccount = createServerFn({ method: "POST" })
+  .validator(
+    z.object({
+      email: z.string().trim().email().max(254),
+      password: z.string().min(8).max(128),
+      name: z.string().trim().min(1).max(100),
+      phone: z.string().trim().max(30).optional(),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const supabase = await getAdminClient();
+    if (!supabase) {
+      throw new Error("Account creation is temporarily unavailable. Please try again later.");
+    }
+
+    const { data: created, error } = await supabase.auth.admin.createUser({
+      email: data.email,
+      password: data.password,
+      email_confirm: true,
+      user_metadata: {
+        full_name: data.name,
+        phone: data.phone ?? "",
+      },
+    });
+    if (error) {
+      if (/already/i.test(error.message)) {
+        throw new Error("An account already exists for this email address.");
+      }
+      throw new Error(`Could not create the account: ${error.message}`);
+    }
+    if (!created.user) throw new Error("The account service did not return a new account.");
+    return { email: data.email };
+  });
+
 async function requireCurrentAdmin(accessToken: string) {
   const supabase = await getAdminClient();
   if (!supabase) throw new Error("Admin account management is not configured on the server.");

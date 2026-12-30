@@ -7,6 +7,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { getSupabaseBrowserClient } from "@/lib/supabase-client";
+import { createClientAccount } from "@/lib/admin-setup";
 
 export type AccountAccessMode = "sign_in" | "create_account";
 
@@ -63,22 +64,19 @@ export function AccountLoginDialog({
         const email = String(formData.get("email") ?? "").trim();
         const name = String(formData.get("name") ?? "").trim();
         const phone = String(formData.get("phone") ?? "").trim();
-        const { data, error } = await supabase.auth.signUp({
-          email,
-          password: String(formData.get("password") ?? ""),
-          options: {
-            data: { full_name: name, phone },
-            emailRedirectTo: `${window.location.origin}/account`,
+        await createClientAccount({
+          data: {
+            email,
+            password: String(formData.get("password") ?? ""),
+            name,
+            phone,
           },
         });
-        if (error) {
-          setNotice(error.message.replace(/\bSupabase\b/gi, "account service"));
-          return;
-        }
-        if (!data.session) {
-          setNotice("Account created. Check your email to confirm your address before signing in.");
-          return;
-        }
+        const { error: signInError } = await supabase.auth.signInWithPassword({
+          email,
+          password: String(formData.get("password") ?? ""),
+        });
+        if (signInError) throw signInError;
         form.reset();
         handleOpenChange(false);
         window.location.assign("/account");
