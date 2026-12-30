@@ -8,6 +8,7 @@ import {
 } from "@/components/ui/dialog";
 import { getSupabaseBrowserClient } from "@/lib/supabase-client";
 import { createClientAccount, recoverAccountPassword } from "@/lib/admin-setup";
+import logo from "@/assets/logo.png";
 
 export type AccountAccessMode = "sign_in" | "create_account";
 
@@ -173,7 +174,13 @@ export function AccountLoginDialog({
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="account-login-dialog">
         <DialogHeader>
-          <span className="eyebrow">Royal Adventures Cayman</span>
+          <img
+            className="account-login-logo"
+            src={logo}
+            alt="Royal Adventures Cayman"
+            width="174"
+            height="94"
+          />
           <DialogTitle className="account-login-title">
             {isCreatingAccount ? "Create your account" : "Account login"}
           </DialogTitle>

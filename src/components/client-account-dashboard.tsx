@@ -92,6 +92,7 @@ export function ClientAccountDashboard() {
   const [loginOpen, setLoginOpen] = useState(false);
   const [mobileSection, setMobileSection] = useState<"home" | "schedule" | "payments">("home");
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [notificationPermission, setNotificationPermission] = useState<
     NotificationPermission | "unsupported"
   >("unsupported");
@@ -131,6 +132,13 @@ export function ClientAccountDashboard() {
   useEffect(() => {
     void loadBookings();
   }, [loadBookings]);
+
+  useEffect(() => {
+    if (!supabase) return;
+    void supabase.auth.getSession().then(({ data }) => {
+      setIsAuthenticated(Boolean(data.session));
+    });
+  }, [supabase]);
 
   useEffect(() => {
     setNotificationPermission(
@@ -227,13 +235,13 @@ export function ClientAccountDashboard() {
 
   return (
     <div className="client-account-page mobile-account-app">
-      <header className="client-mobile-appbar">
+      <header
+        className="client-mobile-appbar"
+        hidden={!isAuthenticated}
+        aria-hidden={!isAuthenticated}
+      >
         <a href="/" aria-label="Royal Adventures Cayman home">
           <img src={logo} alt="Royal Adventures Cayman" />
-          <span>
-            <strong>Adventures Cayman</strong>
-            <small>My account</small>
-          </span>
         </a>
         <div className="client-mobile-appbar-actions">
           <button

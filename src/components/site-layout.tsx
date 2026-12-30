@@ -53,7 +53,14 @@ export function SiteLayout({ children }: { children: ReactNode }) {
   const [loginOpen, setLoginOpen] = useState(false);
 
   useEffect(() => {
-    if (pathname.startsWith("/admin") || document.getElementById("tawk-to-script")) return;
+    if (
+      pathname.startsWith("/admin") ||
+      pathname.startsWith("/mobile") ||
+      document.getElementById("tawk-to-script")
+    ) {
+      document.getElementById("tawk-to-script")?.remove();
+      return;
+    }
 
     window.Tawk_API = window.Tawk_API || {};
     window.Tawk_LoadStart = new Date();

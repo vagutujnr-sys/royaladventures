@@ -316,6 +316,45 @@ h2 {
   border-radius: 12px;
   background: var(--background);
 }
+.account-login-logo {
+  width: 150px;
+  height: 81px;
+  align-self: center;
+  object-fit: contain;
+}
+.account-login-title {
+  font-size: 30px !important;
+  line-height: 1.15 !important;
+  text-align: center;
+}
+.account-login-dialog [data-slot="dialog-description"],
+.account-login-dialog [id$="-description"] {
+  font-size: 13px;
+  line-height: 1.45;
+  text-align: center;
+}
+.account-access-options {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+.account-access-options button {
+  width: auto;
+  min-height: 36px;
+  padding: 7px 14px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--background);
+  color: var(--navy);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+}
+.account-access-options button[aria-pressed="true"] {
+  border-color: var(--ocean);
+  background: var(--ocean);
+  color: #fff;
+}
 .hero-contact-dialog {
   width: min(500px, calc(100vw - 32px));
   max-height: calc(100dvh - 32px);
@@ -438,6 +477,31 @@ h2 {
 }
 
 @media (max-width: 480px) {
+  .account-login-dialog {
+    width: calc(100vw - 24px);
+    max-height: calc(100dvh - 24px);
+    gap: 14px;
+    padding: 18px 16px;
+  }
+  .account-login-logo {
+    width: 126px;
+    height: 68px;
+  }
+  .account-login-title {
+    font-size: 26px !important;
+  }
+  .account-login-dialog [data-slot="dialog-description"],
+  .account-login-dialog [id$="-description"] {
+    font-size: 12px;
+  }
+  .account-access-options {
+    gap: 6px;
+  }
+  .account-access-options button {
+    min-height: 34px;
+    padding: 6px 12px;
+    font-size: 12px;
+  }
   .hero-contact-dialog {
     width: calc(100vw - 24px);
     max-height: calc(100dvh - 24px);
@@ -6341,6 +6405,9 @@ footer {
     background: rgba(255, 255, 255, 0.96);
     box-shadow: 0 6px 22px rgba(11, 41, 66, 0.08);
     backdrop-filter: blur(16px);
+  }
+  .client-mobile-appbar[hidden] {
+    display: none !important;
   }
   .client-mobile-appbar a {
     display: flex;
