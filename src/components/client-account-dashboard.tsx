@@ -167,11 +167,13 @@ export function ClientAccountDashboard() {
   }
 
   useEffect(() => {
-    if ("serviceWorker" in navigator && import.meta.env.PROD) {
-      void navigator.serviceWorker.register("/sw.js").catch((error: unknown) => {
-        console.error("Could not register the client account service worker:", error);
+    if (!("serviceWorker" in navigator)) return;
+    void navigator.serviceWorker
+      .register("/sw.js", { scope: "/" })
+      .then((registration) => registration.update())
+      .catch((error: unknown) => {
+        console.error("Could not register the Adventures Cayman service worker:", error);
       });
-    }
   }, []);
 
   useEffect(() => {
