@@ -6147,6 +6147,10 @@ footer {
   margin: 0 auto;
   padding: 52px 24px 72px;
 }
+.client-mobile-appbar,
+.client-account-menu {
+  display: none;
+}
 .client-account-hero {
   margin-bottom: 28px;
   padding: 34px;
@@ -6314,16 +6318,117 @@ footer {
   .client-account-hero {
     padding: 26px 20px;
   }
+  .client-account-page:not(.mobile-account-app) {
+    padding-bottom: 96px;
+  }
   .mobile-account-app {
     min-height: 100vh;
-    padding: 18px 14px 96px;
+    padding: 76px 14px 96px;
     background: #f3f6f8;
+  }
+  .client-mobile-appbar {
+    position: fixed;
+    z-index: 60;
+    top: 0;
+    right: 0;
+    left: 0;
+    display: flex;
+    min-height: 64px;
+    align-items: center;
+    justify-content: space-between;
+    padding: max(8px, env(safe-area-inset-top)) 16px 8px;
+    border-bottom: 1px solid rgba(11, 41, 66, 0.1);
+    background: rgba(255, 255, 255, 0.96);
+    box-shadow: 0 6px 22px rgba(11, 41, 66, 0.08);
+    backdrop-filter: blur(16px);
+  }
+  .client-mobile-appbar a {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: #0b2942;
+    text-decoration: none;
+  }
+  .client-mobile-appbar a > span:last-child {
+    display: grid;
+  }
+  .client-mobile-appbar strong {
+    font-size: 14px;
+  }
+  .client-mobile-appbar small {
+    color: #64758a;
+    font-size: 10px;
+  }
+  .client-app-mark {
+    display: grid;
+    width: 40px;
+    height: 40px;
+    place-items: center;
+    border-radius: 13px;
+    background: #0b2942;
+    color: #ffcf00;
+    font-size: 13px;
+    font-weight: 900;
+  }
+  .client-mobile-appbar button,
+  .client-account-menu button {
+    display: inline-flex;
+    min-height: 38px;
+    align-items: center;
+    gap: 7px;
+    border: 1px solid #dce5f1;
+    border-radius: 10px;
+    background: #fff;
+    color: #10274d;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .client-mobile-appbar button {
+    width: 38px;
+    justify-content: center;
+  }
+  .client-account-menu {
+    position: fixed;
+    z-index: 61;
+    top: calc(70px + env(safe-area-inset-top));
+    right: 16px;
+    display: grid;
+    width: min(250px, calc(100vw - 32px));
+    gap: 8px;
+    padding: 14px;
+    border: 1px solid #dce5f1;
+    border-radius: 14px;
+    background: #fff;
+    box-shadow: 0 16px 42px rgba(11, 41, 66, 0.22);
+  }
+  .client-account-menu > span {
+    overflow: hidden;
+    padding: 4px 2px;
+    color: #536b78;
+    font-size: 12px;
+    text-overflow: ellipsis;
+  }
+  .client-account-menu button {
+    justify-content: flex-start;
+    padding: 0 10px;
   }
   .mobile-account-app .client-account-hero {
     position: relative;
     overflow: hidden;
     padding: 28px 22px;
     border-radius: 22px;
+  }
+  .mobile-account-app .client-account-hero .eyebrow {
+    color: #92dee4;
+  }
+  .mobile-account-app .client-account-user {
+    display: flex;
+    max-width: 100%;
+  }
+  .mobile-account-app .client-account-user span {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .mobile-account-app .client-account-hero h1 {
     font-size: 42px;
@@ -6334,6 +6439,7 @@ footer {
   .mobile-account-app .client-account-stats {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 8px;
+    margin: 14px 0 18px;
   }
   .mobile-account-app .client-account-stats > div {
     grid-template-columns: 1fr;

@@ -76,6 +76,7 @@ export function ClientAccountDashboard() {
   const [error, setError] = useState("");
   const [loginOpen, setLoginOpen] = useState(false);
   const [mobileSection, setMobileSection] = useState<"home" | "schedule" | "payments">("home");
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
 
   const loadBookings = useCallback(async () => {
     if (!supabase) {
@@ -137,6 +138,34 @@ export function ClientAccountDashboard() {
 
   return (
     <div className="client-account-page mobile-account-app">
+      <header className="client-mobile-appbar">
+        <a href="/" aria-label="Royal Adventures Cayman home">
+          <span className="client-app-mark">RA</span>
+          <span>
+            <strong>Adventures Cayman</strong>
+            <small>My account</small>
+          </span>
+        </a>
+        <button
+          type="button"
+          aria-label="Open account menu"
+          aria-expanded={accountMenuOpen}
+          onClick={() => setAccountMenuOpen((open) => !open)}
+        >
+          <UserRound size={20} />
+        </button>
+      </header>
+      {accountMenuOpen && (
+        <div className="client-account-menu">
+          <span>{email || "Signed-in customer"}</span>
+          <button type="button" onClick={() => void loadBookings()}>
+            <RefreshCw size={16} /> Refresh
+          </button>
+          <button type="button" onClick={() => void signOut()}>
+            <LogOut size={16} /> Sign out
+          </button>
+        </div>
+      )}
       <section className="client-account-hero">
         <span className="eyebrow">Royal Adventures Cayman</span>
         <h1>My bookings</h1>
