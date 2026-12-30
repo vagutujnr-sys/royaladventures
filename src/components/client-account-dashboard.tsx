@@ -4,12 +4,14 @@ import {
   CreditCard,
   Home,
   LogOut,
+  Bell,
   PackageCheck,
   RefreshCw,
   UserRound,
 } from "lucide-react";
 import { AccountLoginDialog } from "@/components/account-login-dialog";
 import { getSupabaseBrowserClient } from "@/lib/supabase-client";
+import logo from "@/assets/logo.png";
 
 type BookingRow = {
   id: string;
@@ -46,6 +48,19 @@ const statusLabels: Record<string, string> = {
   cancelled: "Cancelled",
 };
 
+function showClientBrowserNotification(title: string, body: string) {
+  if (!("Notification" in window) || Notification.permission !== "granted") return;
+  const notification = new Notification(title, {
+    body,
+    icon: "/logo.png",
+    tag: "royal-adventures-client",
+  });
+  notification.onclick = () => {
+    window.focus();
+    notification.close();
+  };
+}
+
 function formatDate(value: string) {
   const date = new Date(`${value}T12:00:00`);
   return Number.isNaN(date.getTime())
@@ -77,6 +92,9 @@ export function ClientAccountDashboard() {
   const [loginOpen, setLoginOpen] = useState(false);
   const [mobileSection, setMobileSection] = useState<"home" | "schedule" | "payments">("home");
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [notificationPermission, setNotificationPermission] = useState<
+    NotificationPermission | "unsupported"
+  >("unsupported");
 
   const loadBookings = useCallback(async () => {
     if (!supabase) {
@@ -115,12 +133,83 @@ export function ClientAccountDashboard() {
   }, [loadBookings]);
 
   useEffect(() => {
+    setNotificationPermission(
+      "Notification" in window ? Notification.permission : "unsupported",
+    );
+  }, []);
+
+  async function enableClientNotifications() {
+    if (!("Notification" in window)) {
+      setError("Browser notifications are not supported here.");
+      return;
+    }
+    const permission = await Notification.requestPermission();
+    setNotificationPermission(permission);
+    if (permission === "granted") {
+      showClientBrowserNotification(
+        "Notifications enabled",
+        "We will notify you about booking and payment updates.",
+      );
+    }
+  }
+
+  useEffect(() => {
     if ("serviceWorker" in navigator && import.meta.env.PROD) {
       void navigator.serviceWorker.register("/sw.js").catch((error: unknown) => {
         console.error("Could not register the client account service worker:", error);
       });
     }
   }, []);
+
+  useEffect(() => {
+    if (!supabase || !email) return;
+    const channel = supabase
+      .channel(`client-booking-events-${email}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "bookings",
+          filter: `customer_email=eq.${email}`,
+        },
+        (payload) => {
+          const current = payload.new as {
+            reference?: string;
+            status?: string;
+            payment_status?: string;
+          };
+          const previous = bookings.find((booking) => booking.id === payload.old.id);
+          let title = "";
+          let body = "";
+          if (previous && previous.status !== current.status && current.status === "confirmed") {
+            title = "Booking confirmed";
+            body = `${current.reference ?? "Your booking"} was approved and reserved.`;
+          } else if (
+            previous &&
+            previous.payment_status !== current.payment_status &&
+            current.payment_status === "paid"
+          ) {
+            title = "Payment received";
+            body = `${current.reference ?? "Your booking"} payment was received.`;
+          } else if (
+            previous &&
+            previous.status !== current.status &&
+            current.status === "cancelled"
+          ) {
+            title = "Booking cancelled";
+            body = `${current.reference ?? "Your booking"} was cancelled.`;
+          }
+          if (!title) return;
+          showClientBrowserNotification(title, body);
+          void loadBookings();
+        },
+      )
+      .subscribe();
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [bookings, email, loadBookings, supabase]);
 
   async function signOut() {
     await supabase?.auth.signOut();
@@ -140,20 +229,33 @@ export function ClientAccountDashboard() {
     <div className="client-account-page mobile-account-app">
       <header className="client-mobile-appbar">
         <a href="/" aria-label="Royal Adventures Cayman home">
-          <span className="client-app-mark">RA</span>
+          <img src={logo} alt="Royal Adventures Cayman" />
           <span>
             <strong>Adventures Cayman</strong>
             <small>My account</small>
           </span>
         </a>
-        <button
-          type="button"
-          aria-label="Open account menu"
-          aria-expanded={accountMenuOpen}
-          onClick={() => setAccountMenuOpen((open) => !open)}
-        >
-          <UserRound size={20} />
-        </button>
+        <div className="client-mobile-appbar-actions">
+          <button
+            type="button"
+            aria-label={
+              notificationPermission === "granted"
+                ? "Client notifications enabled"
+                : "Enable client notifications"
+            }
+            onClick={() => void enableClientNotifications()}
+          >
+            <Bell size={20} />
+          </button>
+          <button
+            type="button"
+            aria-label="Open account menu"
+            aria-expanded={accountMenuOpen}
+            onClick={() => setAccountMenuOpen((open) => !open)}
+          >
+            <UserRound size={20} />
+          </button>
+        </div>
       </header>
       {accountMenuOpen && (
         <div className="client-account-menu">

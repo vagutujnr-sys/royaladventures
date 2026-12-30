@@ -6352,6 +6352,15 @@ footer {
   .client-mobile-appbar a > span:last-child {
     display: grid;
   }
+  .client-mobile-appbar a img {
+    width: 78px;
+    height: 45px;
+    object-fit: contain;
+  }
+  .client-mobile-appbar-actions {
+    display: flex;
+    gap: 7px;
+  }
   .client-mobile-appbar strong {
     font-size: 14px;
   }
@@ -6384,7 +6393,7 @@ footer {
     font-size: 12px;
     font-weight: 700;
   }
-  .client-mobile-appbar button {
+  .client-mobile-appbar-actions button {
     width: 38px;
     justify-content: center;
   }
